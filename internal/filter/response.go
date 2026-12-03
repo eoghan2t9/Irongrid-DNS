@@ -4,7 +4,6 @@ import (
 	"net/netip"
 
 	"codeberg.org/miekg/dns"
-	"codeberg.org/miekg/dns/rdata"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/dnsname"
 )
 
@@ -52,13 +51,13 @@ func blockAnswerRR(q dns.RR, ip netip.Addr, ttl uint32) dns.RR {
 	v4 := ip.Is4()
 	switch {
 	case qtype == dns.TypeA && v4:
-		return &dns.A{Hdr: hdr, A: rdata.A{Addr: ip}}
+		return &dns.A{Hdr: hdr, Addr: ip}
 	case qtype == dns.TypeA && !v4:
-		return &dns.A{Hdr: hdr, A: rdata.A{Addr: netip.IPv4Unspecified()}}
+		return &dns.A{Hdr: hdr, Addr: netip.IPv4Unspecified()}
 	case qtype == dns.TypeAAAA && !v4:
-		return &dns.AAAA{Hdr: hdr, AAAA: rdata.AAAA{Addr: ip}}
+		return &dns.AAAA{Hdr: hdr, Addr: ip}
 	case qtype == dns.TypeAAAA && v4:
-		return &dns.AAAA{Hdr: hdr, AAAA: rdata.AAAA{Addr: netip.IPv6Unspecified()}}
+		return &dns.AAAA{Hdr: hdr, Addr: netip.IPv6Unspecified()}
 	}
 	return nil
 }

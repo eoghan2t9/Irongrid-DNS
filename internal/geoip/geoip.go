@@ -265,7 +265,7 @@ func NewManager(dir, baseURL string) *Manager {
 				return nil
 			},
 		},
-		status:     map[string]CountryStatus{},
+		status: map[string]CountryStatus{},
 	}
 }
 

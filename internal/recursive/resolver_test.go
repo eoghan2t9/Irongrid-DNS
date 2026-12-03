@@ -13,7 +13,6 @@ import (
 
 	"codeberg.org/miekg/dns"
 	"codeberg.org/miekg/dns/dnsutil"
-	"codeberg.org/miekg/dns/rdata"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/dnsname"
 )
 
@@ -903,8 +902,8 @@ func TestResolverAdvertisesEDNS1232(t *testing.T) {
 		dnsname.SetReply(m, r)
 		m.Authoritative = true
 		m.Answer = append(m.Answer, &dns.A{
-			Hdr: dns.Header{Name: r.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
-			A:   rdata.A{Addr: netip.MustParseAddr("203.0.113.9")},
+			Hdr:  dns.Header{Name: r.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
+			Addr: netip.MustParseAddr("203.0.113.9"),
 		})
 		writeTestMsg(w, m)
 	})}

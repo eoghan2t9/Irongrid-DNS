@@ -23,7 +23,6 @@ import (
 
 	"codeberg.org/miekg/dns"
 	"codeberg.org/miekg/dns/dnsutil"
-	"codeberg.org/miekg/dns/rdata"
 	"github.com/quic-go/quic-go"
 
 	"github.com/eoghan2t9/Irongrid-DNS/internal/cert"
@@ -76,8 +75,8 @@ func serveOneAnswer(conn net.Conn, ip string) {
 		resp := new(dns.Msg)
 		dnsname.SetReply(resp, req)
 		resp.Answer = append(resp.Answer, &dns.A{
-			Hdr: dns.Header{Name: req.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
-			A:   rdata.A{Addr: netip.MustParseAddr(ip)},
+			Hdr:  dns.Header{Name: req.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
+			Addr: netip.MustParseAddr(ip),
 		})
 		if err := resp.Pack(); err != nil {
 			return
@@ -192,8 +191,8 @@ func startDoQTestServer(t *testing.T) (addr string, clientTLS *tls.Config, accep
 						resp := new(dns.Msg)
 						dnsname.SetReply(resp, req)
 						resp.Answer = append(resp.Answer, &dns.A{
-							Hdr: dns.Header{Name: req.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
-							A:   rdata.A{Addr: netip.MustParseAddr("9.9.9.9")},
+							Hdr:  dns.Header{Name: req.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
+							Addr: netip.MustParseAddr("9.9.9.9"),
 						})
 						if err := resp.Pack(); err != nil {
 							return
@@ -272,8 +271,8 @@ func TestUDPUpstreamReusesSocket(t *testing.T) {
 		m := new(dns.Msg)
 		dnsname.SetReply(m, r)
 		m.Answer = append(m.Answer, &dns.A{
-			Hdr: dns.Header{Name: r.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
-			A:   rdata.A{Addr: netip.MustParseAddr("1.2.3.4")},
+			Hdr:  dns.Header{Name: r.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
+			Addr: netip.MustParseAddr("1.2.3.4"),
 		})
 		_, _ = m.WriteTo(w)
 	})}
@@ -405,8 +404,8 @@ func startDoQTestServerWithHang(t *testing.T) (addr string, clientTLS *tls.Confi
 						resp := new(dns.Msg)
 						dnsname.SetReply(resp, req)
 						resp.Answer = append(resp.Answer, &dns.A{
-							Hdr: dns.Header{Name: req.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
-							A:   rdata.A{Addr: netip.MustParseAddr("9.9.9.9")},
+							Hdr:  dns.Header{Name: req.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
+							Addr: netip.MustParseAddr("9.9.9.9"),
 						})
 						if err := resp.Pack(); err != nil {
 							return
@@ -479,8 +478,8 @@ func TestRecursiveUpstreamDispatches(t *testing.T) {
 		dnsname.SetReply(m, r)
 		m.Authoritative = true
 		m.Answer = append(m.Answer, &dns.A{
-			Hdr: dns.Header{Name: r.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
-			A:   rdata.A{Addr: netip.MustParseAddr("203.0.113.9")},
+			Hdr:  dns.Header{Name: r.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
+			Addr: netip.MustParseAddr("203.0.113.9"),
 		})
 		_, _ = m.WriteTo(w)
 	})}
@@ -608,8 +607,8 @@ func TestDoHRetriesStaleConnection(t *testing.T) {
 		resp := new(dns.Msg)
 		dnsname.SetReply(resp, req)
 		resp.Answer = append(resp.Answer, &dns.A{
-			Hdr: dns.Header{Name: req.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
-			A:   rdata.A{Addr: netip.MustParseAddr("1.2.3.4")},
+			Hdr:  dns.Header{Name: req.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
+			Addr: netip.MustParseAddr("1.2.3.4"),
 		})
 		_ = resp.Pack()
 		packed := resp.Data
@@ -926,8 +925,8 @@ func TestDoHTransportNegotiatesHTTP2(t *testing.T) {
 		resp := new(dns.Msg)
 		dnsname.SetReply(resp, req)
 		resp.Answer = append(resp.Answer, &dns.A{
-			Hdr: dns.Header{Name: req.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
-			A:   rdata.A{Addr: netip.MustParseAddr("1.2.3.4")},
+			Hdr:  dns.Header{Name: req.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
+			Addr: netip.MustParseAddr("1.2.3.4"),
 		})
 		_ = resp.Pack()
 		packed := resp.Data

@@ -28,7 +28,6 @@ import (
 	"time"
 
 	"codeberg.org/miekg/dns"
-	"codeberg.org/miekg/dns/rdata"
 
 	"github.com/eoghan2t9/Irongrid-DNS/internal/dnsname"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/tuning"
@@ -48,8 +47,8 @@ func (canned) ServeDNS(_ context.Context, w dns.ResponseWriter, r *dns.Msg) {
 	m := new(dns.Msg)
 	dnsname.SetReply(m, r)
 	m.Answer = append(m.Answer, &dns.A{
-		Hdr: dns.Header{Name: r.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
-		A:   rdata.A{Addr: netip.MustParseAddr("192.0.2.1")},
+		Hdr:  dns.Header{Name: r.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
+		Addr: netip.MustParseAddr("192.0.2.1"),
 	})
 	_ = m.Pack()
 	_, _ = m.WriteTo(w)

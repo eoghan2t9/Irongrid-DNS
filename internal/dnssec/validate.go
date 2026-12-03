@@ -7,9 +7,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eoghan2t9/Irongrid-DNS/internal/upstream"
 	"codeberg.org/miekg/dns"
 	"codeberg.org/miekg/dns/dnsutil"
+	"github.com/eoghan2t9/Irongrid-DNS/internal/upstream"
 	"golang.org/x/sync/singleflight"
 )
 

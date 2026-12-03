@@ -6,7 +6,6 @@ import (
 
 	"codeberg.org/miekg/dns"
 	"codeberg.org/miekg/dns/dnsutil"
-	"codeberg.org/miekg/dns/rdata"
 )
 
 func testRequest() *dns.Msg {
@@ -66,8 +65,8 @@ func TestSetReplyResetsReusedMessage(t *testing.T) {
 	t.Parallel()
 	m := new(dns.Msg)
 	m.Answer = append(m.Answer, &dns.A{
-		Hdr: dns.Header{Name: "old.example.", Class: dns.ClassINET, TTL: 30},
-		A:   rdata.A{Addr: netip.MustParseAddr("192.0.2.1")},
+		Hdr:  dns.Header{Name: "old.example.", Class: dns.ClassINET, TTL: 30},
+		Addr: netip.MustParseAddr("192.0.2.1"),
 	})
 	m.Rcode = dns.RcodeServerFailure
 	m.Authoritative = true

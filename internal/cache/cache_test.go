@@ -13,7 +13,6 @@ import (
 
 	"codeberg.org/miekg/dns"
 	"codeberg.org/miekg/dns/dnsutil"
-	"codeberg.org/miekg/dns/rdata"
 
 	"github.com/eoghan2t9/Irongrid-DNS/internal/dnsname"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/kvstore"
@@ -44,8 +43,8 @@ func aResponse(ip string, ttl uint32) *dns.Msg {
 	m := dnsutil.SetQuestion(new(dns.Msg), "example.com.", dns.TypeA)
 	m.Response = true
 	m.Answer = append(m.Answer, &dns.A{
-		Hdr: dns.Header{Name: "example.com.", Class: dns.ClassINET, TTL: ttl},
-		A:   rdata.A{Addr: netip.MustParseAddr(ip)},
+		Hdr:  dns.Header{Name: "example.com.", Class: dns.ClassINET, TTL: ttl},
+		Addr: netip.MustParseAddr(ip),
 	})
 	return m
 }
@@ -86,8 +85,8 @@ func TestSetPreservesNonSuccessRcode(t *testing.T) {
 	m.Response = true
 	m.Rcode = dns.RcodeNameError
 	m.Answer = append(m.Answer, &dns.CNAME{
-		Hdr:   dns.Header{Name: "dead-alias.example.com.", Class: dns.ClassINET, TTL: 300},
-		CNAME: rdata.CNAME{Target: "gone.example.net."},
+		Hdr:    dns.Header{Name: "dead-alias.example.com.", Class: dns.ClassINET, TTL: 300},
+		Target: "gone.example.net.",
 	})
 	q := dnsname.Question{Name: "dead-alias.example.com.", Qtype: dns.TypeA, Qclass: dns.ClassINET}
 	c.Set(ctx, q, m, 0)
@@ -767,7 +766,7 @@ func TestLookupRawMultiAnswerTTLOffsets(t *testing.T) {
 			Hdr: dns.Header{Name: fmt.Sprintf("txt%d.example.com.", i), Class: dns.ClassINET, TTL: 60},
 			// RFC 1035 caps each TXT character-string at 255 bytes, so split
 			// 400 chars across two strings (240 + 160) like real records.
-			TXT: rdata.TXT{Txt: []string{strings.Repeat("0123456789abcdef", 15), strings.Repeat("0123456789abcdef", 10)}},
+			Txt: []string{strings.Repeat("0123456789abcdef", 15), strings.Repeat("0123456789abcdef", 10)},
 		})
 	}
 	if err := m.Pack(); err != nil {

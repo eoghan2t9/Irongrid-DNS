@@ -10,7 +10,6 @@ import (
 
 	"codeberg.org/miekg/dns"
 	"codeberg.org/miekg/dns/dnsutil"
-	"codeberg.org/miekg/dns/rdata"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/dnsname"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/filter"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/upstream"
@@ -30,8 +29,8 @@ func TestHandlerRandomizesUpstreamQueryIDButRestoresClientID(t *testing.T) {
 		m := new(dns.Msg)
 		dnsname.SetReply(m, r) // echoes r.ID back, exactly like a real resolver
 		m.Answer = append(m.Answer, &dns.A{
-			Hdr: dns.Header{Name: r.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
-			A:   rdata.A{Addr: netip.MustParseAddr("93.184.216.34")},
+			Hdr:  dns.Header{Name: r.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
+			Addr: netip.MustParseAddr("93.184.216.34"),
 		})
 		_, _ = m.WriteTo(w)
 	})

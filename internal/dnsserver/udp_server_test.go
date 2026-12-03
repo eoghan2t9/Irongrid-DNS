@@ -10,7 +10,6 @@ import (
 
 	"codeberg.org/miekg/dns"
 	"codeberg.org/miekg/dns/dnsutil"
-	"codeberg.org/miekg/dns/rdata"
 
 	"github.com/eoghan2t9/Irongrid-DNS/internal/cache"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/dnsname"
@@ -278,8 +277,8 @@ func TestUDPServerServeStaleRaceNoPoolCorruption(t *testing.T) {
 	dnsutil.SetQuestion(seed, q.Name, q.Qtype)
 	seed.Response = true
 	seed.Answer = append(seed.Answer, &dns.A{
-		Hdr: dns.Header{Name: q.Name, Class: dns.ClassINET, TTL: 1},
-		A:   rdata.A{Addr: netip.MustParseAddr("1.2.3.4")},
+		Hdr:  dns.Header{Name: q.Name, Class: dns.ClassINET, TTL: 1},
+		Addr: netip.MustParseAddr("1.2.3.4"),
 	})
 	c.Set(t.Context(), q, seed, 10*time.Millisecond)
 	time.Sleep(25 * time.Millisecond) // expire into the serve-stale window

@@ -13,7 +13,6 @@ import (
 
 	"codeberg.org/miekg/dns"
 	"codeberg.org/miekg/dns/dnsutil"
-	"codeberg.org/miekg/dns/rdata"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/dnsname"
 
 	"github.com/eoghan2t9/Irongrid-DNS/internal/cache"
@@ -47,8 +46,8 @@ func startUDPTestServer(t *testing.T, ip string, delay time.Duration) string {
 		m := new(dns.Msg)
 		dnsname.SetReply(m, r)
 		m.Answer = append(m.Answer, &dns.A{
-			Hdr: dns.Header{Name: r.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
-			A:   rdata.A{Addr: netip.MustParseAddr(ip)},
+			Hdr:  dns.Header{Name: r.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
+			Addr: netip.MustParseAddr(ip),
 		})
 		_, _ = m.WriteTo(w)
 	})
@@ -197,8 +196,8 @@ func startUDPCountingServer(t *testing.T, ip string, count *atomic.Int32) string
 		m := new(dns.Msg)
 		dnsname.SetReply(m, r)
 		m.Answer = append(m.Answer, &dns.A{
-			Hdr: dns.Header{Name: r.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
-			A:   rdata.A{Addr: netip.MustParseAddr(ip)},
+			Hdr:  dns.Header{Name: r.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
+			Addr: netip.MustParseAddr(ip),
 		})
 		_, _ = m.WriteTo(w)
 	})
@@ -438,8 +437,8 @@ func TestHandlerCoalescesConcurrentIdenticalQueries(t *testing.T) {
 		m := new(dns.Msg)
 		dnsname.SetReply(m, r)
 		m.Answer = append(m.Answer, &dns.A{
-			Hdr: dns.Header{Name: r.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
-			A:   rdata.A{Addr: netip.MustParseAddr("1.2.3.4")},
+			Hdr:  dns.Header{Name: r.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
+			Addr: netip.MustParseAddr("1.2.3.4"),
 		})
 		_, _ = m.WriteTo(w)
 	})
@@ -576,8 +575,8 @@ func TestHandlerCoalescesBackgroundResolutions(t *testing.T) {
 		m := new(dns.Msg)
 		dnsname.SetReply(m, r)
 		m.Answer = append(m.Answer, &dns.A{
-			Hdr: dns.Header{Name: r.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
-			A:   rdata.A{Addr: netip.MustParseAddr("5.6.7.8")},
+			Hdr:  dns.Header{Name: r.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
+			Addr: netip.MustParseAddr("5.6.7.8"),
 		})
 		_, _ = m.WriteTo(w)
 	})
@@ -799,11 +798,9 @@ func TestCoalesceEligible(t *testing.T) {
 	dnsutil.SetQuestion(tsig, "example.com.", dns.TypeA)
 	tsig.RecursionDesired = true
 	tsig.Extra = append(tsig.Extra, &dns.TSIG{
-		Hdr: dns.Header{Name: "key.example.com.", Class: dns.ClassANY, TTL: 0},
-		TSIG: rdata.TSIG{
-			Algorithm:  dns.HmacSHA256,
-			TimeSigned: uint64(time.Now().Unix()),
-		},
+		Hdr:        dns.Header{Name: "key.example.com.", Class: dns.ClassANY, TTL: 0},
+		Algorithm:  dns.HmacSHA256,
+		TimeSigned: uint64(time.Now().Unix()),
 	})
 	if coalesceEligible(tsig) {
 		t.Fatal("TSIG-carrying query must not coalesce")
@@ -832,7 +829,7 @@ func TestHandlerTruncatesOversizedUDPResponse(t *testing.T) {
 				// RFC 1035 caps each TXT character-string at 255 bytes, so real
 				// large TXT records split content across strings: 240 + 160
 				// chars = 400 per record, ~3.4 KB across all eight.
-				TXT: rdata.TXT{Txt: []string{strings.Repeat("0123456789abcdef", 15), strings.Repeat("0123456789abcdef", 10)}},
+				Txt: []string{strings.Repeat("0123456789abcdef", 15), strings.Repeat("0123456789abcdef", 10)},
 			})
 		}
 		if _, isUDP := w.RemoteAddr().(*net.UDPAddr); isUDP {
@@ -1584,7 +1581,7 @@ func startCNAMETestServer(t *testing.T, owner, target, targetIP string) string {
 		dnsname.SetReply(m, r)
 		m.Answer = append(m.Answer,
 			&dns.CNAME{Hdr: dns.Header{Name: owner, Class: dns.ClassINET, TTL: 60}, Target: target},
-			&dns.A{Hdr: dns.Header{Name: target, Class: dns.ClassINET, TTL: 60}, A: rdata.A{Addr: netip.MustParseAddr(targetIP)}},
+			&dns.A{Hdr: dns.Header{Name: target, Class: dns.ClassINET, TTL: 60}, Addr: netip.MustParseAddr(targetIP)},
 		)
 		_, _ = m.WriteTo(w)
 	})
@@ -2160,10 +2157,10 @@ func TestHandlerSingleUpstreamCooldownFastFail(t *testing.T) {
 // TTL field carries extended-rcode/DO flags, not a lifetime.
 func TestCapTTL(t *testing.T) {
 	m := new(dns.Msg)
-	m.Answer = []dns.RR{&dns.A{Hdr: dns.Header{Name: "a.example.", Class: dns.ClassINET, TTL: 3600}, A: rdata.A{Addr: netip.MustParseAddr("1.2.3.4")}}}
+	m.Answer = []dns.RR{&dns.A{Hdr: dns.Header{Name: "a.example.", Class: dns.ClassINET, TTL: 3600}, Addr: netip.MustParseAddr("1.2.3.4")}}
 	m.Ns = []dns.RR{&dns.SOA{Hdr: dns.Header{Name: "example.", Class: dns.ClassINET, TTL: 3600}}}
 	m.Extra = []dns.RR{
-		&dns.TXT{Hdr: dns.Header{Name: "b.example.", Class: dns.ClassINET, TTL: 7200}, TXT: rdata.TXT{Txt: []string{"x"}}},
+		&dns.TXT{Hdr: dns.Header{Name: "b.example.", Class: dns.ClassINET, TTL: 7200}, Txt: []string{"x"}},
 	}
 	m.UDPSize = 4096
 	m.Security = true
@@ -2266,8 +2263,8 @@ func BenchmarkHandlerUpstreamMiss(b *testing.B) {
 		m := new(dns.Msg)
 		dnsname.SetReply(m, r)
 		m.Answer = append(m.Answer, &dns.A{
-			Hdr: dns.Header{Name: r.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
-			A:   rdata.A{Addr: netip.MustParseAddr("1.2.3.4")},
+			Hdr:  dns.Header{Name: r.Question[0].Header().Name, Class: dns.ClassINET, TTL: 60},
+			Addr: netip.MustParseAddr("1.2.3.4"),
 		})
 		_, _ = m.WriteTo(w)
 	})
@@ -2487,8 +2484,8 @@ func TestServeUDPRaw(t *testing.T) {
 	dnsutil.SetQuestion(resp, "example.com.", dns.TypeA)
 	resp.Response = true
 	resp.Answer = []dns.RR{&dns.A{
-		Hdr: dns.Header{Name: "example.com.", Class: dns.ClassINET, TTL: 300},
-		A:   rdata.A{Addr: netip.MustParseAddr("93.184.216.34")},
+		Hdr:  dns.Header{Name: "example.com.", Class: dns.ClassINET, TTL: 300},
+		Addr: netip.MustParseAddr("93.184.216.34"),
 	}}
 	c.Set(t.Context(), qSeed, resp, 0)
 	deadline := time.Now().Add(time.Second)

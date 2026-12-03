@@ -8,7 +8,6 @@ import (
 
 	"codeberg.org/miekg/dns"
 	"codeberg.org/miekg/dns/dnsutil"
-	"codeberg.org/miekg/dns/rdata"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/dnsname"
 )
 
@@ -136,16 +135,16 @@ func BuildAnswer(r *dns.Msg, rules []RewriteRule, qname string, qtype uint16) *d
 	for _, ru := range rules {
 		switch {
 		case ru.Type == dns.TypeCNAME:
-			m.Answer = append(m.Answer, &dns.CNAME{Hdr: hdr(ru.TTL), CNAME: rdata.CNAME{Target: dnsutil.Fqdn(ru.Value)}})
+			m.Answer = append(m.Answer, &dns.CNAME{Hdr: hdr(ru.TTL), Target: dnsutil.Fqdn(ru.Value)})
 			matched = true
 		case ru.Type == dns.TypeA && qtype == dns.TypeA:
 			if ip, err := netip.ParseAddr(ru.Value); err == nil && ip.Is4() {
-				m.Answer = append(m.Answer, &dns.A{Hdr: hdr(ru.TTL), A: rdata.A{Addr: ip}})
+				m.Answer = append(m.Answer, &dns.A{Hdr: hdr(ru.TTL), Addr: ip})
 				matched = true
 			}
 		case ru.Type == dns.TypeAAAA && qtype == dns.TypeAAAA:
 			if ip, err := netip.ParseAddr(ru.Value); err == nil && ip.Is6() {
-				m.Answer = append(m.Answer, &dns.AAAA{Hdr: hdr(ru.TTL), AAAA: rdata.AAAA{Addr: ip}})
+				m.Answer = append(m.Answer, &dns.AAAA{Hdr: hdr(ru.TTL), Addr: ip})
 				matched = true
 			}
 		}

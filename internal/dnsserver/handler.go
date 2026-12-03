@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"codeberg.org/miekg/dns"
-	"codeberg.org/miekg/dns/rdata"
 
 	"github.com/eoghan2t9/Irongrid-DNS/internal/vpn"
 	"golang.org/x/sync/singleflight"
@@ -625,8 +624,8 @@ func (h *Handler) serve(w dns.ResponseWriter, r *dns.Msg, client, proto string) 
 	if q.Qtype == dns.TypeANY {
 		m := newReply(r)
 		m.Answer = append(m.Answer, &dns.HINFO{
-			Hdr:   dns.Header{Name: q.Name, Class: dns.ClassINET, TTL: anyMinimalTTL},
-			HINFO: rdata.HINFO{Cpu: "RFC8482", Os: ""},
+			Hdr: dns.Header{Name: q.Name, Class: dns.ClassINET, TTL: anyMinimalTTL},
+			Cpu: "RFC8482", Os: "",
 		})
 		h.Stats.Allowed.Add(1)
 		h.record(client, qname, q, "minimal", "rfc8482-any", "", start, m)
@@ -704,15 +703,15 @@ func (h *Handler) serve(w dns.ResponseWriter, r *dns.Msg, client, proto string) 
 				case q.Qtype == dns.TypeA && ip.To4() != nil:
 					if addr, ok := netip.AddrFromSlice(ip.To4()); ok {
 						m.Answer = append(m.Answer, &dns.A{
-							Hdr: dns.Header{Name: q.Name, Class: dns.ClassINET, TTL: dhcpHostTTL},
-							A:   rdata.A{Addr: addr},
+							Hdr:  dns.Header{Name: q.Name, Class: dns.ClassINET, TTL: dhcpHostTTL},
+							Addr: addr,
 						})
 					}
 				case q.Qtype == dns.TypeAAAA && ip.To4() == nil && ip.To16() != nil:
 					if addr, ok := netip.AddrFromSlice(ip.To16()); ok {
 						m.Answer = append(m.Answer, &dns.AAAA{
 							Hdr:  dns.Header{Name: q.Name, Class: dns.ClassINET, TTL: dhcpHostTTL},
-							AAAA: rdata.AAAA{Addr: addr},
+							Addr: addr,
 						})
 					}
 				}
@@ -741,7 +740,7 @@ func (h *Handler) serve(w dns.ResponseWriter, r *dns.Msg, client, proto string) 
 					m.Authoritative = true
 					m.Answer = append(m.Answer, &dns.PTR{
 						Hdr: dns.Header{Name: q.Name, Class: dns.ClassINET, TTL: dhcpHostTTL},
-						PTR: rdata.PTR{Ptr: host + "."},
+						Ptr: host + ".",
 					})
 					h.Stats.Allowed.Add(1)
 					h.record(client, qname, q, "rewrite", "dhcp-host-ptr", "", start, m)

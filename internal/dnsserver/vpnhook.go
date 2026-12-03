@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"codeberg.org/miekg/dns"
-	"codeberg.org/miekg/dns/rdata"
 
 	"github.com/eoghan2t9/Irongrid-DNS/internal/dnsname"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/vpn"
@@ -57,15 +56,15 @@ func (h *Handler) tryProxyAnswer(r *dns.Msg, q dnsname.Question) *dns.Msg {
 	case q.Qtype == dns.TypeA && is4:
 		if addr, ok := netip.AddrFromSlice(ip.To4()); ok {
 			m.Answer = append(m.Answer, &dns.A{
-				Hdr: dns.Header{Name: q.Name, Class: dns.ClassINET, TTL: proxyAnswerTTL},
-				A:   rdata.A{Addr: addr},
+				Hdr:  dns.Header{Name: q.Name, Class: dns.ClassINET, TTL: proxyAnswerTTL},
+				Addr: addr,
 			})
 		}
 	case q.Qtype == dns.TypeAAAA && !is4:
 		if addr, ok := netip.AddrFromSlice(ip.To16()); ok {
 			m.Answer = append(m.Answer, &dns.AAAA{
 				Hdr:  dns.Header{Name: q.Name, Class: dns.ClassINET, TTL: proxyAnswerTTL},
-				AAAA: rdata.AAAA{Addr: addr},
+				Addr: addr,
 			})
 		}
 	}

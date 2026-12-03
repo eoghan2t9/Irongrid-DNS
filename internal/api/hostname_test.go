@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"codeberg.org/miekg/dns"
-	"codeberg.org/miekg/dns/rdata"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/dnsname"
 )
 
@@ -25,7 +24,7 @@ func TestLogHostnames(t *testing.T) {
 	addr := startUDPDNS(t, map[string][]dns.RR{
 		"4.3.2.1.in-addr.arpa.|PTR": {&dns.PTR{
 			Hdr: dns.Header{Name: "4.3.2.1.in-addr.arpa.", Class: dns.ClassINET, TTL: 300},
-			PTR: rdata.PTR{Ptr: "host.example.net."},
+			Ptr: "host.example.net.",
 		}},
 	})
 	h := handlerFor(t, addr)
@@ -76,7 +75,7 @@ func TestResolveHostnameCoalescesConcurrentLookups(t *testing.T) {
 			dnsname.SetReply(m, r)
 			m.Answer = append(m.Answer, &dns.PTR{
 				Hdr: dns.Header{Name: r.Question[0].Header().Name, Class: dns.ClassINET, TTL: 300},
-				PTR: rdata.PTR{Ptr: "host.example.net."},
+				Ptr: "host.example.net.",
 			})
 			_ = m.Pack()
 			_, _ = m.WriteTo(w)

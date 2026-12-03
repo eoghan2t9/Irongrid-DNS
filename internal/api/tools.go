@@ -13,9 +13,9 @@ import (
 	"sync"
 	"time"
 
-	json "github.com/goccy/go-json"
 	"codeberg.org/miekg/dns"
 	"codeberg.org/miekg/dns/dnsutil"
+	json "github.com/goccy/go-json"
 
 	"github.com/eoghan2t9/Irongrid-DNS/internal/dnsname"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/filter"
@@ -217,7 +217,7 @@ func (h *Handler) toolsFastest(ctx context.Context, w http.ResponseWriter, r *ht
 
 			var best time.Duration
 			var lastErr error
-			for round := 0; round < fastestProbeRounds; round++ {
+			for range fastestProbeRounds {
 				if ctx.Err() != nil {
 					break
 				}

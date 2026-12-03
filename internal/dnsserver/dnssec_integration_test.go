@@ -10,7 +10,6 @@ import (
 
 	"codeberg.org/miekg/dns"
 	"codeberg.org/miekg/dns/dnsutil"
-	"codeberg.org/miekg/dns/rdata"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/dnsname"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/dnssec"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/filter"
@@ -33,12 +32,10 @@ type dnssecIntegrationKey struct {
 func genIntegrationKey(t *testing.T, zone string) dnssecIntegrationKey {
 	t.Helper()
 	k := &dns.DNSKEY{
-		Hdr: dns.Header{Name: zone, Class: dns.ClassINET, TTL: 3600},
-		DNSKEY: rdata.DNSKEY{
-			Flags:     257,
-			Protocol:  3,
-			Algorithm: dns.ECDSAP256SHA256,
-		},
+		Hdr:       dns.Header{Name: zone, Class: dns.ClassINET, TTL: 3600},
+		Flags:     257,
+		Protocol:  3,
+		Algorithm: dns.ECDSAP256SHA256,
 	}
 	priv, err := k.Generate(256)
 	if err != nil {
@@ -60,17 +57,15 @@ func signIntegration(t *testing.T, k dnssecIntegrationKey, rrset []dns.RR) *dns.
 		labels = uint8(len(dnsutil.Split(hdr.Name)))
 	}
 	sig := &dns.RRSIG{
-		Hdr: dns.Header{Name: hdr.Name, Class: dns.ClassINET, TTL: hdr.TTL},
-		RRSIG: rdata.RRSIG{
-			TypeCovered: rrtype,
-			Algorithm:   k.dnsk.Algorithm,
-			Labels:      labels,
-			OrigTTL:     hdr.TTL,
-			Expiration:  uint32(time.Now().Add(24 * time.Hour).Unix()),
-			Inception:   uint32(time.Now().Add(-1 * time.Hour).Unix()),
-			KeyTag:      k.dnsk.KeyTag(),
-			SignerName:  k.zone,
-		},
+		Hdr:         dns.Header{Name: hdr.Name, Class: dns.ClassINET, TTL: hdr.TTL},
+		TypeCovered: rrtype,
+		Algorithm:   k.dnsk.Algorithm,
+		Labels:      labels,
+		OrigTTL:     hdr.TTL,
+		Expiration:  uint32(time.Now().Add(24 * time.Hour).Unix()),
+		Inception:   uint32(time.Now().Add(-1 * time.Hour).Unix()),
+		KeyTag:      k.dnsk.KeyTag(),
+		SignerName:  k.zone,
 	}
 	if err := sig.Sign(k.priv, rrset, new(dns.SignOption)); err != nil {
 		t.Fatalf("sign %s/%s: %v", hdr.Name, dnsutil.TypeToString(rrtype), err)
@@ -91,8 +86,8 @@ func dnssecIntegrationFixture(t *testing.T, tamperA bool) (addr string, anchor d
 	anchor = dnssec.TrustAnchor{Zone: ".", KeyTag: rootDS.KeyTag, Algorithm: rootDS.Algorithm, DigestType: rootDS.DigestType, Digest: rootDS.Digest}
 
 	a := &dns.A{
-		Hdr: dns.Header{Name: "example.", Class: dns.ClassINET, TTL: 300},
-		A:   rdata.A{Addr: netip.MustParseAddr("192.0.2.1")},
+		Hdr:  dns.Header{Name: "example.", Class: dns.ClassINET, TTL: 300},
+		Addr: netip.MustParseAddr("192.0.2.1"),
 	}
 	aRRset := []dns.RR{a}
 	aSig := signIntegration(t, leaf, aRRset)
@@ -116,7 +111,7 @@ func dnssecIntegrationFixture(t *testing.T, tamperA bool) (addr string, anchor d
 		case q.Name == "example." && q.Qtype == dns.TypeA:
 			served := a
 			if tamperA {
-				served = &dns.A{Hdr: a.Hdr, A: rdata.A{Addr: netip.MustParseAddr("198.51.100.66")}}
+				served = &dns.A{Hdr: a.Hdr, Addr: netip.MustParseAddr("198.51.100.66")}
 			}
 			m.Answer = append(m.Answer, served, aSig)
 			m.AuthenticatedData = true // a lying/compromised upstream claiming AD=1 regardless
@@ -193,8 +188,8 @@ func TestHandlerLocalDNSSECValidationFailsOpenOnInfrastructureError(t *testing.T
 	anchor := dnssec.TrustAnchor{Zone: ".", KeyTag: rootDS.KeyTag, Algorithm: rootDS.Algorithm, DigestType: rootDS.DigestType, Digest: rootDS.Digest}
 
 	a := &dns.A{
-		Hdr: dns.Header{Name: "example.", Class: dns.ClassINET, TTL: 300},
-		A:   rdata.A{Addr: netip.MustParseAddr("192.0.2.1")},
+		Hdr:  dns.Header{Name: "example.", Class: dns.ClassINET, TTL: 300},
+		Addr: netip.MustParseAddr("192.0.2.1"),
 	}
 	aSig := signIntegration(t, leaf, []dns.RR{a})
 

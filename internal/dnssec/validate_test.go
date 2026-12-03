@@ -13,7 +13,6 @@ import (
 
 	"codeberg.org/miekg/dns"
 	"codeberg.org/miekg/dns/dnsutil"
-	"codeberg.org/miekg/dns/rdata"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/dnsname"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/upstream"
 )
@@ -90,8 +89,8 @@ func buildDNSSECTestZones(t *testing.T) dnssecTestZones {
 	anchor := TrustAnchor{Zone: ".", KeyTag: rootDS.KeyTag, Algorithm: rootDS.Algorithm, DigestType: rootDS.DigestType, Digest: rootDS.Digest}
 
 	a := &dns.A{
-		Hdr: dns.Header{Name: "example.test.", Class: dns.ClassINET, TTL: 300},
-		A:   rdata.A{Addr: netip.MustParseAddr("192.0.2.1")},
+		Hdr:  dns.Header{Name: "example.test.", Class: dns.ClassINET, TTL: 300},
+		Addr: netip.MustParseAddr("192.0.2.1"),
 	}
 	aRRset := []dns.RR{a}
 	aSig := sign(t, leaf, aRRset)
@@ -227,8 +226,8 @@ func TestValidatorRejectsTamperedAnswer(t *testing.T) {
 	// signed — simulating a tampered/forged answer riding along with a
 	// legitimate signature.
 	tampered := &dns.A{
-		Hdr: dns.Header{Name: "example.test.", Class: dns.ClassINET, TTL: 300},
-		A:   rdata.A{Addr: netip.MustParseAddr("198.51.100.66")}, // different from the signed 192.0.2.1
+		Hdr:  dns.Header{Name: "example.test.", Class: dns.ClassINET, TTL: 300},
+		Addr: netip.MustParseAddr("198.51.100.66"), // different from the signed 192.0.2.1
 	}
 	resp := new(dns.Msg)
 	resp.Answer = append(resp.Answer, tampered, z.aSig)
@@ -282,8 +281,8 @@ func TestValidatorUnsignedResponseIsNotSecureNorAnError(t *testing.T) {
 	v := NewValidator(testAnchorManager(DefaultRootAnchors[0]))
 	resp := new(dns.Msg)
 	resp.Answer = append(resp.Answer, &dns.A{
-		Hdr: dns.Header{Name: "plain.example.", Class: dns.ClassINET, TTL: 300},
-		A:   rdata.A{Addr: netip.MustParseAddr("192.0.2.9")},
+		Hdr:  dns.Header{Name: "plain.example.", Class: dns.ClassINET, TTL: 300},
+		Addr: netip.MustParseAddr("192.0.2.9"),
 	})
 
 	secure, signed, err := v.Validate(context.Background(), nil, resp)

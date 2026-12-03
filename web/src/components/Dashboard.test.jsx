@@ -6,7 +6,9 @@ const cfg = (profiles) => ({ vpn: { enabled: true, profiles } })
 
 describe('VPNCard', () => {
   it('renders nothing when VPN is not enabled', () => {
-    const { container } = render(<VPNCard connected={[]} config={{ vpn: { enabled: false, profiles: [] } }} onNavigate={vi.fn()} />)
+    const { container } = render(
+      <VPNCard connected={[]} config={{ vpn: { enabled: false, profiles: [] } }} onNavigate={vi.fn()} />,
+    )
     expect(container).toBeEmptyDOMElement()
   })
 
@@ -22,7 +24,13 @@ describe('VPNCard', () => {
   })
 
   it('shows an error badge when a profile is configured but not connected', () => {
-    render(<VPNCard connected={[]} config={cfg([{ id: 'p1', provider: 'pia', region: 'uk_london' }])} onNavigate={vi.fn()} />)
+    render(
+      <VPNCard
+        connected={[]}
+        config={cfg([{ id: 'p1', provider: 'pia', region: 'uk_london' }])}
+        onNavigate={vi.fn()}
+      />,
+    )
     const badge = screen.getByText('0/1 connected')
     expect(badge).toHaveClass('badge-error')
   })

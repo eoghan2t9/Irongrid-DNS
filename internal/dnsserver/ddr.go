@@ -9,7 +9,6 @@ import (
 
 	"codeberg.org/miekg/dns"
 	"codeberg.org/miekg/dns/dnsutil"
-	"codeberg.org/miekg/dns/rdata"
 	"codeberg.org/miekg/dns/svcb"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/dnsname"
 )
@@ -123,12 +122,10 @@ func ddrAnswer(r *dns.Msg, q dnsname.Question, cfg *DDRConfig, local net.IP) *dn
 		// SvcParams must be in ascending key order on the wire.
 		sort.Slice(kv, func(i, j int) bool { return svcb.PairToKey(kv[i]) < svcb.PairToKey(kv[j]) })
 		m.Answer = append(m.Answer, &dns.SVCB{
-			Hdr: dns.Header{Name: q.Name, Class: dns.ClassINET, TTL: ddrTTL},
-			SVCB: rdata.SVCB{
-				Priority: prio,
-				Target:   target,
-				Value:    kv,
-			},
+			Hdr:      dns.Header{Name: q.Name, Class: dns.ClassINET, TTL: ddrTTL},
+			Priority: prio,
+			Target:   target,
+			Value:    kv,
 		})
 	}
 
