@@ -304,7 +304,7 @@ func TestHandlerSequentialUpstreamFailover(t *testing.T) {
 		t.Fatalf("rcode=%v, no answers — failover did not reach the backup", fw.msg)
 	}
 	a, ok := fw.msg.Answer[0].(*dns.A)
-	if !ok || a.A.Addr != netip.MustParseAddr("1.1.1.1") {
+	if !ok || a.Addr != netip.MustParseAddr("1.1.1.1") {
 		t.Fatalf("answer = %v, want 1.1.1.1 (backup after primary SERVFAIL)", fw.msg.Answer)
 	}
 }
@@ -332,7 +332,7 @@ func TestHandlerSequentialUpstreamStopsAtFirstSuccess(t *testing.T) {
 		t.Fatalf("no answer: %v", fw.msg)
 	}
 	a, ok := fw.msg.Answer[0].(*dns.A)
-	if !ok || a.A.Addr != netip.MustParseAddr("2.2.2.2") {
+	if !ok || a.Addr != netip.MustParseAddr("2.2.2.2") {
 		t.Fatalf("answer = %v, want 2.2.2.2 (the listed primary)", fw.msg.Answer)
 	}
 	if hits := backupHits.Load(); hits != 0 {
@@ -373,7 +373,7 @@ func TestSequentialUpstreamsFairBudgetOnSlowPrimary(t *testing.T) {
 		t.Fatalf("no answer: %v", resp)
 	}
 	a, ok := resp.Answer[0].(*dns.A)
-	if !ok || a.A.Addr != netip.MustParseAddr("1.1.1.1") {
+	if !ok || a.Addr != netip.MustParseAddr("1.1.1.1") {
 		t.Fatalf("answer = %v, want 1.1.1.1 (backup, reached after the slow primary's fair share expired)", resp.Answer)
 	}
 }
@@ -406,7 +406,7 @@ func TestRaceUpstreamsFastestWins(t *testing.T) {
 	if !ok {
 		t.Fatalf("answer type %T", fw.msg.Answer[0])
 	}
-	if a.A.Addr != netip.MustParseAddr("1.1.1.1") {
+	if a.Addr != netip.MustParseAddr("1.1.1.1") {
 		t.Fatalf("answer = %s, want 1.1.1.1 (fast upstream)", a.A)
 	}
 	if elapsed > 300*time.Millisecond {
@@ -483,7 +483,7 @@ func TestHandlerCoalescesConcurrentIdenticalQueries(t *testing.T) {
 			t.Fatalf("waiter %d got no answer (rcode=%v)", i, fw.msg)
 		}
 		a, ok := fw.msg.Answer[0].(*dns.A)
-		if !ok || a.A.Addr != netip.MustParseAddr("1.2.3.4") {
+		if !ok || a.Addr != netip.MustParseAddr("1.2.3.4") {
 			t.Fatalf("waiter %d answer = %v, want 1.2.3.4", i, fw.msg.Answer[0])
 		}
 		if fw.msg.ID != uint16(1000+i) {
@@ -964,7 +964,7 @@ func TestHandlerRewriteShortCircuitsUpstream(t *testing.T) {
 		t.Fatalf("expected one rewritten answer, got %v", fw.msg)
 	}
 	a, ok := fw.msg.Answer[0].(*dns.A)
-	if !ok || a.A.Addr.String() != "192.168.1.10" {
+	if !ok || a.Addr.String() != "192.168.1.10" {
 		t.Fatalf("unexpected answer: %v", fw.msg.Answer[0])
 	}
 }
@@ -1856,7 +1856,7 @@ func TestHandlerCacheHitPoolConcurrency(t *testing.T) {
 					return
 				}
 				a, ok := fw.msg.Answer[0].(*dns.A)
-				if !ok || a.A.Addr.String() != "203.0.113.7" {
+				if !ok || a.Addr.String() != "203.0.113.7" {
 					t.Errorf("unexpected answer RR: %v", fw.msg.Answer[0])
 					return
 				}
@@ -1908,7 +1908,7 @@ func TestHandlerServeStale(t *testing.T) {
 	if fw2.msg == nil || len(fw2.msg.Answer) == 0 {
 		t.Fatalf("expected a stale answer, got %v", fw2.msg)
 	}
-	if a, ok := fw2.msg.Answer[0].(*dns.A); !ok || a.A.Addr != netip.MustParseAddr("1.1.1.1") {
+	if a, ok := fw2.msg.Answer[0].(*dns.A); !ok || a.Addr != netip.MustParseAddr("1.1.1.1") {
 		t.Fatalf("stale answer = %v, want 1.1.1.1", fw2.msg.Answer[0])
 	}
 	if ttl := fw2.msg.Answer[0].Header().TTL; ttl > staleServeTTL {
@@ -1968,7 +1968,7 @@ func TestHandlerServeStaleRaceServesFastWhenUpstreamSlow(t *testing.T) {
 	if fw2.msg == nil || len(fw2.msg.Answer) == 0 {
 		t.Fatalf("expected a stale answer, got %v", fw2.msg)
 	}
-	if a, ok := fw2.msg.Answer[0].(*dns.A); !ok || a.A.Addr != netip.MustParseAddr("1.1.1.1") {
+	if a, ok := fw2.msg.Answer[0].(*dns.A); !ok || a.Addr != netip.MustParseAddr("1.1.1.1") {
 		t.Fatalf("stale answer = %v, want 1.1.1.1 (the original cached IP)", fw2.msg.Answer[0])
 	}
 	if elapsed < 1900*time.Millisecond || elapsed > 2400*time.Millisecond {
@@ -1981,7 +1981,7 @@ func TestHandlerServeStaleRaceServesFastWhenUpstreamSlow(t *testing.T) {
 	deadline := time.Now().Add(3 * time.Second)
 	for {
 		if res := c.Lookup(questionOf(question)); res.Msg() != nil && !res.Stale {
-			if a, ok := res.Msg().Answer[0].(*dns.A); ok && a.A.Addr == netip.MustParseAddr("2.2.2.2") {
+			if a, ok := res.Msg().Answer[0].(*dns.A); ok && a.Addr == netip.MustParseAddr("2.2.2.2") {
 				break
 			}
 		}
@@ -2034,7 +2034,7 @@ func TestHandlerServeStaleRaceUsesFreshAnswerWhenUpstreamFast(t *testing.T) {
 	if fw2.msg == nil || len(fw2.msg.Answer) == 0 {
 		t.Fatalf("expected a fresh answer, got %v", fw2.msg)
 	}
-	if a, ok := fw2.msg.Answer[0].(*dns.A); !ok || a.A.Addr != netip.MustParseAddr("3.3.3.3") {
+	if a, ok := fw2.msg.Answer[0].(*dns.A); !ok || a.Addr != netip.MustParseAddr("3.3.3.3") {
 		t.Fatalf("answer = %v, want the fresh 3.3.3.3 — a fast upstream must win the race, not the stale entry", fw2.msg.Answer[0])
 	}
 	if elapsed > 500*time.Millisecond {

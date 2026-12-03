@@ -47,8 +47,8 @@ func TestConditionalRoutes(t *testing.T) {
 	// A name under the route domain (subdomain of lan) goes to the route.
 	if msg := query("printer.lan.", dns.TypeA); msg == nil || len(msg.Answer) != 1 {
 		t.Fatalf("printer.lan: no answer (route hits=%d)", routeHits.Load())
-	} else if a := msg.Answer[0].(*dns.A); a.A.Addr != netip.MustParseAddr("198.51.100.9") {
-		t.Fatalf("printer.lan answered %v, want the route's 198.51.100.9", a.A.Addr)
+	} else if a := msg.Answer[0].(*dns.A); a.Addr != netip.MustParseAddr("198.51.100.9") {
+		t.Fatalf("printer.lan answered %v, want the route's 198.51.100.9", a.Addr)
 	}
 	// The exact route domain itself also routes.
 	query("lan.", dns.TypeA)

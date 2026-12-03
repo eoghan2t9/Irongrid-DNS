@@ -746,8 +746,8 @@ func (h *Handler) toolsAXFR(ctx context.Context, w http.ResponseWriter, r *http.
 func tryAXFR(ctx context.Context, domain, addr string) (int, error) {
 	m := dns.NewMsg(dnsutil.Fqdn(domain), dns.TypeAXFR)
 	c := dns.NewClient()
-	c.Transport.Dialer.Timeout = 3 * time.Second
-	c.Transport.ReadTimeout = 3 * time.Second
+	c.Dialer.Timeout = 3 * time.Second
+	c.ReadTimeout = 3 * time.Second
 	ch, err := c.TransferIn(ctx, m, net.JoinHostPort(addr, axfrPort), nil)
 	if err != nil {
 		return 0, err

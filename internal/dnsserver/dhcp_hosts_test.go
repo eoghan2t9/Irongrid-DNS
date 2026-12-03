@@ -74,7 +74,7 @@ func TestDHCPHostnameResolution(t *testing.T) {
 	if fw.msg == nil || len(fw.msg.Answer) != 1 {
 		t.Fatalf("printer A: got %d answers, want 1 (upstream hits=%d)", len(fw.msg.Answer), upstreamHits.Load())
 	}
-	if a, ok := fw.msg.Answer[0].(*dns.A); !ok || a.A.Addr != netip.MustParseAddr("192.168.1.50") {
+	if a, ok := fw.msg.Answer[0].(*dns.A); !ok || a.Addr != netip.MustParseAddr("192.168.1.50") {
 		t.Fatalf("printer A = %v, want 192.168.1.50", fw.msg.Answer[0])
 	}
 
@@ -86,7 +86,7 @@ func TestDHCPHostnameResolution(t *testing.T) {
 	if len(fw2.msg.Answer) != 1 {
 		t.Fatalf("printer.lan A: got %d answers, want 1", len(fw2.msg.Answer))
 	}
-	if a, ok := fw2.msg.Answer[0].(*dns.A); !ok || a.A.Addr != netip.MustParseAddr("192.168.1.50") {
+	if a, ok := fw2.msg.Answer[0].(*dns.A); !ok || a.Addr != netip.MustParseAddr("192.168.1.50") {
 		t.Fatalf("printer.lan A = %v, want 192.168.1.50", fw2.msg.Answer[0])
 	}
 
@@ -98,7 +98,7 @@ func TestDHCPHostnameResolution(t *testing.T) {
 	if len(fw3.msg.Answer) != 1 {
 		t.Fatalf("nas.lan AAAA: got %d answers, want 1", len(fw3.msg.Answer))
 	}
-	if aaaa, ok := fw3.msg.Answer[0].(*dns.AAAA); !ok || aaaa.AAAA.Addr != netip.MustParseAddr("fd00::50") {
+	if aaaa, ok := fw3.msg.Answer[0].(*dns.AAAA); !ok || aaaa.Addr != netip.MustParseAddr("fd00::50") {
 		t.Fatalf("nas.lan AAAA = %v, want fd00::50", fw3.msg.Answer[0])
 	}
 

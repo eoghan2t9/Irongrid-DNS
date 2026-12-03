@@ -87,9 +87,9 @@ func (h *Handler) observeVPN(r, m *dns.Msg) {
 		var ip net.IP
 		switch v := rr.(type) {
 		case *dns.A:
-			ip = v.A.Addr.AsSlice()
+			ip = v.Addr.AsSlice()
 		case *dns.AAAA:
-			ip = v.AAAA.Addr.AsSlice()
+			ip = v.Addr.AsSlice()
 		default:
 			continue
 		}

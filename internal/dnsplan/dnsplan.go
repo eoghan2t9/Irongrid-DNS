@@ -445,7 +445,7 @@ func Public4(ip net.IP) bool {
 	if v4 == nil || !v4.IsGlobalUnicast() || v4.IsPrivate() {
 		return false
 	}
-	return !(v4[0] == 100 && v4[1]&0xc0 == 64) // 100.64.0.0/10
+	return v4[0] != 100 || v4[1]&0xc0 != 64 // 100.64.0.0/10
 }
 
 // Public6 reports whether ip is a globally routable IPv6 address.

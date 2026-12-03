@@ -61,7 +61,7 @@ func TestDDRAnswersSVCBForEveryEncryptedTransport(t *testing.T) {
 	if doh == nil || dot == nil || doq == nil {
 		t.Fatalf("missing transport record: %v", byAlpn)
 	}
-	if !(doh.Priority < dot.Priority && dot.Priority < doq.Priority) {
+	if doh.Priority >= dot.Priority || dot.Priority >= doq.Priority {
 		t.Errorf("priorities not ordered DoH<DoT<DoQ: %d %d %d", doh.Priority, dot.Priority, doq.Priority)
 	}
 	// Default ports are omitted; the non-default DoQ port is stated.

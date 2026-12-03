@@ -52,7 +52,7 @@ func TestUDPServerWorkerPool(t *testing.T) {
 		if len(resp.Answer) != 1 {
 			t.Fatalf("answers = %d, want 1 (rcode %d)", len(resp.Answer), resp.Rcode)
 		}
-		if a, ok := resp.Answer[0].(*dns.A); !ok || a.A.Addr.String() != "192.168.1.10" {
+		if a, ok := resp.Answer[0].(*dns.A); !ok || a.Addr.String() != "192.168.1.10" {
 			t.Fatalf("answer = %v, want A 192.168.1.10", resp.Answer[0])
 		}
 	}
@@ -296,7 +296,9 @@ func TestUDPServerServeStaleRaceNoPoolCorruption(t *testing.T) {
 	go func() { done <- srv.Serve() }()
 	defer func() {
 		srv.Close()
-		_ = <-done
+		if err := <-done; err != nil {
+			t.Logf("serve returned: %v", err)
+		}
 	}()
 
 	cl := &upstream.Upstream{Transport: upstream.UDP, Addr: pc.LocalAddr().String()}

@@ -125,8 +125,8 @@ func run(sockets int, dur time.Duration, workers int) result {
 	defer cancel()
 
 	client := dns.NewClient()
-	client.Transport.ReadTimeout = 2 * time.Second
-	client.Transport.Dialer.Timeout = 2 * time.Second
+	client.ReadTimeout = 2 * time.Second
+	client.Dialer.Timeout = 2 * time.Second
 	var wg sync.WaitGroup
 	for i := range workers {
 		wg.Go(func() {

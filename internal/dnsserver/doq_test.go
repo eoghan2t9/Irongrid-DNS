@@ -111,7 +111,7 @@ func TestDoQRoundTrip(t *testing.T) {
 	if resp4 == nil || len(resp4.Answer) == 0 {
 		t.Fatalf("expected a cached answer, got %v", resp4)
 	}
-	if a, ok := resp4.Answer[0].(*dns.A); !ok || a.A.Addr.String() != "9.9.9.9" {
+	if a, ok := resp4.Answer[0].(*dns.A); !ok || a.Addr.String() != "9.9.9.9" {
 		t.Fatalf("cached answer = %v, want A 9.9.9.9", resp4.Answer[0])
 	}
 	t.Log("cache-hit path answered from the raw packed bytes over DoQ")

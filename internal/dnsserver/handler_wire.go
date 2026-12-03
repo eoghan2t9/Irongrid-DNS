@@ -646,9 +646,9 @@ func answerIPs(m *dns.Msg) []net.IP {
 	for _, rr := range m.Answer {
 		switch v := rr.(type) {
 		case *dns.A:
-			ips = append(ips, v.A.Addr.AsSlice())
+			ips = append(ips, v.Addr.AsSlice())
 		case *dns.AAAA:
-			ips = append(ips, v.AAAA.Addr.AsSlice())
+			ips = append(ips, v.Addr.AsSlice())
 		}
 	}
 	return ips

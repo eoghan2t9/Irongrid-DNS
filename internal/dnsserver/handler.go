@@ -835,7 +835,7 @@ func (h *Handler) serve(w dns.ResponseWriter, r *dns.Msg, client, proto string) 
 		// lets the retry resolve once and cache the fresh result, so the
 		// retries after it are plain cache hits. (A stale NXDOMAIN/NODATA is
 		// real data and is still kept.)
-		if len(hit.Raw) > 0 && !(hit.Negative && packedRcode(hit.Raw) == dns.RcodeServerFailure) {
+		if len(hit.Raw) > 0 && (!hit.Negative || packedRcode(hit.Raw) != dns.RcodeServerFailure) {
 			stale = hit
 		}
 	}

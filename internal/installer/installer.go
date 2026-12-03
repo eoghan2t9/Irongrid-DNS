@@ -24,7 +24,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/charmbracelet/huh"
+	"charm.land/huh/v2"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/catalog"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/config"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/dnsname"
@@ -187,7 +187,7 @@ func (w *wizard) newForm(groups ...*huh.Group) *huh.Form {
 		return f.WithAccessible(true)
 	}
 	if fd, ok := w.in.(interface{ Fd() uintptr }); ok && term.IsTerminal(int(fd.Fd())) {
-		return f.WithTheme(huh.ThemeCatppuccin())
+		return f.WithTheme(huh.ThemeFunc(huh.ThemeCatppuccin))
 	}
 	return f.WithAccessible(true)
 }

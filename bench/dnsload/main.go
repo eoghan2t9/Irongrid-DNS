@@ -101,8 +101,8 @@ func main() {
 		dohURL = scheme + "://" + *addr + *dohPath
 	}
 	client := dns.NewClient()
-	client.Transport.ReadTimeout = 3 * time.Second
-	client.Transport.Dialer.Timeout = 3 * time.Second
+	client.ReadTimeout = 3 * time.Second
+	client.Dialer.Timeout = 3 * time.Second
 
 	var wg sync.WaitGroup
 	for i := range *workers {
