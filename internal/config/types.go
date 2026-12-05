@@ -470,16 +470,19 @@ type DNSSECConfig struct {
 	// (RRSIG/DNSKEY/DS verification up to a trust anchor fetched from
 	// IANA) instead of only trusting the upstream's AD bit — catches a
 	// compromised or lying upstream that a plain require_ad check can't.
-	// Opportunistic: a zone with no RRSIG (most of the internet — unsigned)
-	// falls through to the require_ad behavior unchanged, and a validation
-	// that can't complete for an infrastructure reason (a DNSKEY/DS lookup
-	// failing) fails open the same way, rather than blocking resolution
+	// Unsigned data passes only where the zone is proven unsigned. A
+	// validation that can't complete for an infrastructure reason (a
+	// DNSKEY/DS lookup failing) fails open rather than blocking resolution
 	// over a transient hiccup unrelated to answer integrity. Off by
 	// default: an upgrade must never start enforcing stricter validation
 	// on a running deployment without an explicit opt-in — and it adds
 	// extra DNSKEY/DS lookups (cached per zone) that only matter once
 	// enabled.
 	ValidateLocally bool `yaml:"validate_locally"`
+	// ExperimentalMLDSA lets local validation verify post-quantum ML-DSA-44
+	// signatures (algorithm 18, still an Internet-Draft). Off by default: a
+	// zone signed only with it is then treated as unsigned.
+	ExperimentalMLDSA bool `yaml:"experimental_mldsa,omitempty"`
 }
 
 // ServerConfig controls every network listener.

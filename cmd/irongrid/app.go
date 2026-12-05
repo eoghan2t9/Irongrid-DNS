@@ -65,6 +65,7 @@ type app struct {
 	apiApp     *api.App
 
 	dnssecAnchors        *dnssec.AnchorManager
+	dnssecValidator      *dnssec.Validator
 	dnssecAnchorsStarted bool
 
 	dhcpSrv   *dhcp.Server
@@ -281,7 +282,9 @@ func (a *app) setupPolicy() {
 	// refresh only start the first time the feature is actually enabled,
 	// so a deployment that never opts in never makes this network call.
 	a.dnssecAnchors = dnssec.NewAnchorManager("", filepath.Join(a.dataDir, "root-anchors.xml"), 0)
-	a.handler.DNSSECValidator = dnssec.NewValidator(a.dnssecAnchors)
+	a.dnssecValidator = dnssec.NewValidator(a.dnssecAnchors)
+	a.dnssecValidator.SetExperimentalMLDSA(a.cfg.DNSSEC.ExperimentalMLDSA)
+	a.handler.DNSSECValidator = a.dnssecValidator
 	a.dnssecAnchorsStarted = false
 	if a.cfg.DNSSEC.ValidateLocally {
 		a.startDNSSECAnchors()

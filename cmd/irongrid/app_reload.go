@@ -140,6 +140,7 @@ func (a *app) reload() error {
 	if a.cfg.DNSSEC.ValidateLocally {
 		a.startDNSSECAnchors()
 	}
+	a.dnssecValidator.SetExperimentalMLDSA(a.cfg.DNSSEC.ExperimentalMLDSA)
 	a.handler.SetDNSSECValidateLocally(a.cfg.DNSSEC.ValidateLocally)
 	a.handler.SetACL(newACL)
 	a.handler.SetUpstreamHealthCheck(a.cfg.UpstreamHealth.Enabled)

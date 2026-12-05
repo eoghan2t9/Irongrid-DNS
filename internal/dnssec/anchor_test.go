@@ -2,6 +2,7 @@ package dnssec
 
 import (
 	"context"
+	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -128,5 +129,20 @@ func TestAnchorManagerPreSeededBeforeFirstRefresh(t *testing.T) {
 	// see an empty anchor set.
 	if len(m.Anchors()) == 0 {
 		t.Fatal("expected the bundled anchors to be available before the first Refresh")
+	}
+}
+
+// The bundled fallback once held a truncated digest and lacked the key that
+// signs the root, so it could never validate anything.
+func TestDefaultRootAnchorsAreWellFormed(t *testing.T) {
+	tags := map[uint16]bool{}
+	for _, a := range DefaultRootAnchors {
+		tags[a.KeyTag] = true
+		if b, err := hex.DecodeString(a.Digest); err != nil || a.DigestType != 2 || len(b) != 32 {
+			t.Errorf("anchor %d: digest is not a SHA-256 digest: %q", a.KeyTag, a.Digest)
+		}
+	}
+	if !tags[20326] || !tags[38696] {
+		t.Errorf("bundled key tags = %v, want 20326 and 38696", tags)
 	}
 }

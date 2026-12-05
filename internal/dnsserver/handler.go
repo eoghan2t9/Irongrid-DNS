@@ -1094,14 +1094,13 @@ func (h *Handler) finishResolve(
 		//    real cryptographic verification up to a trust anchor, not
 		//    just trusting the upstream's AD bit — catches a compromised
 		//    or lying upstream that sets AD=1 on a tampered answer, which
-		//    the plain AD-bit check below can never detect. Only acts on
-		//    a signed answer (the upstream returned RRSIG because the DO
-		//    bit was set); an unsigned zone — the vast majority of the
-		//    internet — falls straight through to 6b unchanged.
+		//    the plain AD-bit check below can never detect. Unsigned
+		//    answers are checked too: they pass only where the chain
+		//    proves the zone is unsigned, and then fall through to 6b.
 		if dnssecValidateLocally && h.DNSSECValidator != nil {
-			if up := upstreamByName(upstreams, usedUp); up != nil {
+			if up := upstreamByName(upstreams, usedUp); up != nil && canValidate(up, qname) {
 				vctx, vcancel := context.WithTimeout(context.Background(), dnssecValidateTimeout)
-				secure, signed, verr := h.DNSSECValidator.Validate(vctx, up, resp)
+				status, verr := h.DNSSECValidator.Validate(vctx, up, resp)
 				vcancel()
 				switch {
 				case verr != nil:
@@ -1109,10 +1108,10 @@ func (h *Handler) finishResolve(
 					// failed or timed out) — an infrastructure hiccup,
 					// not evidence the answer is bad. Fail open to 6b.
 					slog.Debug("dnssec: local validation incomplete, falling back to AD-bit trust", "qname", qname, "error", verr)
-				case signed && !secure:
-					// A real cryptographic mismatch, or a chain that
-					// doesn't reach a trust anchor — reject outright,
-					// regardless of what the upstream's own AD bit says.
+				case status == dnssec.Bogus:
+					// A signature that doesn't verify, or one that is
+					// missing where the chain of trust requires it —
+					// reject regardless of the upstream's own AD bit.
 					h.Stats.Errors.Add(1)
 					m := newReply(r)
 					m.Rcode = dns.RcodeServerFailure
@@ -1122,7 +1121,7 @@ func (h *Handler) finishResolve(
 					}
 					putMsg(m)
 					return
-				case signed && secure:
+				case status == dnssec.Secure:
 					// Locally verified: this is a stronger guarantee than
 					// the upstream's AD bit, so trust it even if the
 					// upstream (oddly) didn't set AD itself.

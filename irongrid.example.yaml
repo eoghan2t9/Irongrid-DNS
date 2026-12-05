@@ -476,10 +476,11 @@ abuse:
 # forged in transit. validate_locally goes further: real local chain-of-trust
 # validation (RRSIG/DNSKEY/DS verified up to a trust anchor fetched from IANA)
 # instead of only trusting the upstream's AD bit — catches a compromised or
-# lying upstream that require_ad alone can't. Opportunistic (a zone with no
-# RRSIG — most of the internet — falls through to require_ad unchanged) and
-# fails open on an infrastructure hiccup (a DNSKEY/DS lookup failing) rather
-# than blocking resolution over something unrelated to answer integrity.
+# lying upstream that require_ad alone can't. Unsigned answers pass only where
+# the zone is proven unsigned, so stripped signatures are rejected. Needs an
+# upstream that returns DNSSEC records; recursive upstreams and private names
+# (.lan, .local, .home.arpa, ...) are skipped. Fails open on an infrastructure
+# hiccup (a DNSKEY/DS lookup failing).
 # Off by default: it adds extra DNSKEY/DS lookups (cached per zone, so only
 # the first query to a new zone/TLD pays the cost) and a periodic fetch of
 # IANA's root-anchors.xml — real cost only once opted into.
@@ -487,3 +488,6 @@ dnssec:
   enabled: false
   require_ad: true
   # validate_locally: true
+  # Experimental, needs validate_locally: also verify post-quantum ML-DSA-44
+  # signatures (algorithm 18, still an Internet-Draft).
+  # experimental_mldsa: true

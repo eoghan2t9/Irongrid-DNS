@@ -41,16 +41,14 @@ type TrustAnchor struct {
 	Digest     string // hex, uppercase
 }
 
-// DefaultRootAnchors is the bundled last-resort fallback: the long-standing
-// root KSK-2017 (key tag 20326) trust anchor, published by IANA since 2017.
-// Root KSK rollovers keep a retiring anchor valid through an extended
-// transition specifically so validators using an older bundled copy like
-// this one don't break — but this is ONLY the final fallback tier: see
-// AnchorManager, which fetches the live, current anchor set from IANA at
-// boot and on every refresh, and only falls back to this (or a
+// DefaultRootAnchors is the bundled last-resort fallback: root KSK-2017 and
+// KSK-2024, as published in IANA's root-anchors.xml. This is ONLY the final
+// fallback tier: see AnchorManager, which fetches the live anchor set from
+// IANA at boot and on every refresh, and only falls back to this (or a
 // last-known-good disk cache) when that fetch fails.
 var DefaultRootAnchors = []TrustAnchor{
-	{Zone: ".", KeyTag: 20326, Algorithm: 8, DigestType: 2, Digest: "E06D44B80B8F1D39A95C0B0D7C65D08458E880409BBC683457104237C7F8EC8"},
+	{Zone: ".", KeyTag: 20326, Algorithm: 8, DigestType: 2, Digest: "E06D44B80B8F1D39A95C0B0D7C65D08458E880409BBC683457104237C7F8EC8D"},
+	{Zone: ".", KeyTag: 38696, Algorithm: 8, DigestType: 2, Digest: "683D2D0ACB8C9B712A1948B27F741219298D0A450D612C483AF444A4C0FB2B16"},
 }
 
 type rootAnchorsXML struct {

@@ -12,92 +12,148 @@ import (
 
 // validateDenial checks whether resp's Authority section (NSEC or NSEC3
 // records) cryptographically proves the negative result it's returning:
-// NXDOMAIN (the name doesn't exist) or NODATA (the name exists but not with
-// the queried type) — the two legitimate negative-answer shapes RFC 2308
-// defines. Only reached from Validate when the Answer section carries no
-// RRSIG at all, which for a genuine negative answer is expected (there's
-// nothing to sign there); the proof, if any, lives in Authority instead.
-//
-// Conservative by design, matching Validate's existing philosophy: any
-// shape that doesn't cleanly fit RFC 4035 §5.4 (NSEC) or RFC 5155 §8
-// (NSEC3) returns secure=false rather than guessing. Under-proving falls
-// back to the caller's existing AD-bit trust path (safe); over-proving
-// would be a real security bug, so ambiguity always loses.
-func (v *Validator) validateDenial(ctx context.Context, up *upstream.Upstream, resp *dns.Msg) (secure, signed bool, err error) {
+// NXDOMAIN or NODATA (RFC 2308). A signed zone's negative answer that doesn't
+// cleanly fit RFC 4035 §5.4 or RFC 5155 §8 is Bogus.
+func (v *Validator) validateDenial(ctx context.Context, up *upstream.Upstream, resp *dns.Msg) (Status, error) {
 	if len(resp.Question) == 0 {
-		return false, false, nil
+		return Unsigned, nil
 	}
 	q := resp.Question[0]
-	qname := strings.ToLower(dnsutil.Fqdn(q.Header().Name))
+	qname := canonicalName(q.Header().Name)
+	qtype := dns.RRToType(q)
 
 	var nsecs []*dns.NSEC
 	var nsec3s []*dns.NSEC3
-	var nsecSigs, nsec3Sigs []*dns.RRSIG
+	var records []dns.RR
+	sigs := make(map[rrsetKey][]*dns.RRSIG)
 	for _, rr := range resp.Ns {
 		switch t := rr.(type) {
 		case *dns.NSEC:
 			nsecs = append(nsecs, t)
+			records = append(records, t)
 		case *dns.NSEC3:
 			nsec3s = append(nsec3s, t)
+			records = append(records, t)
 		case *dns.RRSIG:
-			switch t.TypeCovered {
-			case dns.TypeNSEC:
-				nsecSigs = append(nsecSigs, t)
-			case dns.TypeNSEC3:
-				nsec3Sigs = append(nsec3Sigs, t)
+			k := rrsetKey{canonicalName(t.Header().Name), t.TypeCovered}
+			sigs[k] = append(sigs[k], t)
+		}
+	}
+	if len(records) == 0 {
+		// No proof at all: fine for an unsigned zone, Bogus for a signed one.
+		return v.unverifiedStatus(ctx, up, qname, qtype)
+	}
+
+	// Every NSEC/NSEC3 record must itself carry a verified signature before
+	// its content is trusted. Each is its own single-RR RRset.
+	for _, rr := range records {
+		owner := canonicalName(rr.Header().Name)
+		ok, err := v.verifyRRset(ctx, up, owner, []dns.RR{rr}, sigs[rrsetKey{owner, dns.RRToType(rr)}])
+		if err != nil {
+			return Unsigned, err
+		}
+		if !ok {
+			return v.unverifiedStatus(ctx, up, qname, qtype)
+		}
+	}
+
+	if len(nsec3s) > 0 {
+		if proveNSEC3(resp.Rcode, qname, qtype, nsec3s) {
+			return Secure, nil
+		}
+		// An opt-out span says nothing about unsigned delegations in it.
+		if optOutCovers(nsec3s, qname) {
+			return Insecure, nil
+		}
+	} else if proveNSEC(resp.Rcode, qname, qtype, nsecs) {
+		return Secure, nil
+	}
+	return v.unverifiedStatus(ctx, up, qname, qtype)
+}
+
+// optOutCovers reports whether an opt-out NSEC3 covers name or one of its
+// ancestors (RFC 5155 §6).
+func optOutCovers(nsec3s []*dns.NSEC3, name string) bool {
+	labels := splitLabels(name)
+	for i := range labels {
+		candidate := dnsutil.Fqdn(strings.Join(labels[i:], "."))
+		for _, n := range nsec3s {
+			if n.Flags&1 != 0 && nsec3Cover(n, candidate) {
+				return true
 			}
 		}
 	}
-	if len(nsecs) == 0 && len(nsec3s) == 0 {
-		// Nothing to validate — a negative answer with no NSEC/NSEC3 at
-		// all is indistinguishable from a plain unsigned zone here.
-		return false, false, nil
+	return false
+}
+
+type dsProof uint8
+
+const (
+	unprovenDS         dsProof = iota // nothing shows the DS is really absent
+	unsignedDelegation                // name is delegated without a DS
+	notDelegation                     // name isn't a zone cut at all
+)
+
+// proveNoDS checks the authority section of an empty DS answer against the
+// parent zone's keys (RFC 4035 §5.2, RFC 5155 §8.6). Without this, stripping
+// a DS record would silently downgrade a signed zone.
+func (v *Validator) proveNoDS(parent zoneNode, name string, authority []dns.RR) dsProof {
+	sigs := make(map[rrsetKey][]*dns.RRSIG)
+	for _, rr := range authority {
+		if sig, ok := rr.(*dns.RRSIG); ok {
+			k := rrsetKey{canonicalName(sig.Header().Name), sig.TypeCovered}
+			sigs[k] = append(sigs[k], sig)
+		}
+	}
+	verified := func(rr dns.RR) bool {
+		k := rrsetKey{canonicalName(rr.Header().Name), dns.RRToType(rr)}
+		return v.verifyWith(parent, sigs[k], []dns.RR{rr})
+	}
+	// fromBitmap judges a record that names `name` itself.
+	fromBitmap := func(types []uint16) dsProof {
+		switch {
+		case bitmapHasType(types, dns.TypeDS), bitmapHasType(types, dns.TypeSOA):
+			return unprovenDS // a DS exists, or this is the child's own record
+		case bitmapHasType(types, dns.TypeNS):
+			return unsignedDelegation
+		}
+		return notDelegation
 	}
 
-	// Every NSEC/NSEC3 record must itself carry a verified signature
-	// before its content is trusted for a proof — verified individually
-	// (rather than batched) since each record is its own single-RR RRset
-	// (a name has at most one NSEC/NSEC3), so batching different owners
-	// together would just fail RRSIG.Verify's owner-name check.
-	for _, n := range nsecs {
-		if !v.verifyDenialRR(ctx, up, n, nsecSigs) {
-			return false, true, nil
+	var nsec3s []*dns.NSEC3
+	for _, rr := range authority {
+		switch n := rr.(type) {
+		case *dns.NSEC:
+			if !verified(n) {
+				continue
+			}
+			owner := canonicalName(n.Header().Name)
+			if owner == name {
+				return fromBitmap(n.TypeBitMap)
+			}
+			if nsecCovers(owner, canonicalName(n.NextDomain), name) {
+				return notDelegation // nonexistent or an empty non-terminal
+			}
+		case *dns.NSEC3:
+			if verified(n) {
+				nsec3s = append(nsec3s, n)
+			}
 		}
 	}
 	for _, n := range nsec3s {
-		if !v.verifyDenialRR(ctx, up, n, nsec3Sigs) {
-			return false, true, nil
+		if nsec3Match(n, name) {
+			return fromBitmap(n.TypeBitMap)
 		}
 	}
-
-	qtype := dns.RRToType(q)
-	if len(nsec3s) > 0 {
-		return proveNSEC3(resp.Rcode, qname, qtype, nsec3s), true, nil
-	}
-	return proveNSEC(resp.Rcode, qname, qtype, nsecs), true, nil
-}
-
-// verifyDenialRR reports whether rr has a verified signature among sigs,
-// resolving the signer's zone keys on demand (cached/coalesced the same way
-// every other zone-key lookup in this package is).
-func (v *Validator) verifyDenialRR(ctx context.Context, up *upstream.Upstream, rr dns.RR, sigs []*dns.RRSIG) bool {
-	owner := strings.ToLower(rr.Header().Name)
-	for _, sig := range sigs {
-		if !strings.EqualFold(strings.ToLower(sig.Header().Name), owner) {
-			continue
-		}
-		if !isSubdomainOrEqual(owner, sig.SignerName) {
-			continue
-		}
-		keys, secure, err := v.zoneKeys(ctx, up, sig.SignerName, 0)
-		if err != nil || !secure {
-			continue
-		}
-		if verifySigned(sig, []dns.RR{rr}, keys) {
-			return true
+	for _, n := range nsec3s {
+		if nsec3Cover(n, name) {
+			if n.Flags&1 != 0 {
+				return unsignedDelegation
+			}
+			return notDelegation
 		}
 	}
-	return false
+	return unprovenDS
 }
 
 // bitmapHasType reports whether t is present in an NSEC/NSEC3 type bitmap

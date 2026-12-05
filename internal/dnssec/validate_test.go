@@ -190,6 +190,12 @@ func startDNSSECTestUpstreamCounting(t *testing.T, z dnssecTestZones, dnskeyQuer
 	return &upstream.Upstream{Transport: upstream.UDP, Addr: pc.LocalAddr().String()}
 }
 
+// validate flattens Status into the two facts most tests assert.
+func validate(v *Validator, up *upstream.Upstream, resp *dns.Msg) (secure, signed bool, err error) {
+	status, err := v.Validate(context.Background(), up, resp)
+	return status == Secure, status != Unsigned, err
+}
+
 func testAnchorManager(anchor TrustAnchor) *AnchorManager {
 	m := NewAnchorManager("http://127.0.0.1:0/unused", "", time.Hour)
 	m.anchors = []TrustAnchor{anchor}
@@ -205,7 +211,7 @@ func TestValidatorValidatesFullChain(t *testing.T) {
 	resp.Answer = append(resp.Answer, z.aRRset...)
 	resp.Answer = append(resp.Answer, z.aSig)
 
-	secure, signed, err := v.Validate(context.Background(), up, resp)
+	secure, signed, err := validate(v, up, resp)
 	if err != nil {
 		t.Fatalf("Validate: %v", err)
 	}
@@ -232,7 +238,7 @@ func TestValidatorRejectsTamperedAnswer(t *testing.T) {
 	resp := new(dns.Msg)
 	resp.Answer = append(resp.Answer, tampered, z.aSig)
 
-	secure, signed, err := v.Validate(context.Background(), up, resp)
+	secure, signed, err := validate(v, up, resp)
 	if !signed {
 		t.Fatal("expected signed=true — an RRSIG is present")
 	}
@@ -265,7 +271,7 @@ func TestValidatorRejectsUntrustedAnchor(t *testing.T) {
 	resp.Answer = append(resp.Answer, z.aRRset...)
 	resp.Answer = append(resp.Answer, z.aSig)
 
-	secure, signed, err := v.Validate(context.Background(), up, resp)
+	secure, signed, err := validate(v, up, resp)
 	if err != nil {
 		t.Fatalf("Validate: %v", err)
 	}
@@ -277,20 +283,23 @@ func TestValidatorRejectsUntrustedAnchor(t *testing.T) {
 	}
 }
 
-func TestValidatorUnsignedResponseIsNotSecureNorAnError(t *testing.T) {
-	v := NewValidator(testAnchorManager(DefaultRootAnchors[0]))
+func TestValidatorUnsignedResponseInUnsignedZoneIsNotSecureNorAnError(t *testing.T) {
+	z := buildDNSSECTestZones(t)
+	v := NewValidator(testAnchorManager(z.anchor))
+	// plain.example. sits under a proven unsigned delegation.
+	v.store("plain.example.", zoneNode{zone: "example.", status: Insecure}, false, time.Hour)
 	resp := new(dns.Msg)
 	resp.Answer = append(resp.Answer, &dns.A{
 		Hdr:  dns.Header{Name: "plain.example.", Class: dns.ClassINET, TTL: 300},
 		Addr: netip.MustParseAddr("192.0.2.9"),
 	})
 
-	secure, signed, err := v.Validate(context.Background(), nil, resp)
+	secure, signed, err := validate(v, nil, resp) // cached: no queries
 	if err != nil {
 		t.Fatalf("Validate on an unsigned response should never error, got: %v", err)
 	}
-	if signed {
-		t.Fatal("expected signed=false: no RRSIG present")
+	if !signed {
+		t.Fatal("an Insecure answer still has something to report")
 	}
 	if secure {
 		t.Fatal("expected secure=false for an unsigned response")
@@ -303,7 +312,7 @@ func TestZoneCacheAvoidsRepeatedQueries(t *testing.T) {
 	v := NewValidator(testAnchorManager(z.anchor))
 	ctx := context.Background()
 
-	if _, _, err := v.zoneKeys(ctx, up, "example.test.", 0); err != nil {
+	if _, err := v.node(ctx, up, "example.test.", 0); err != nil {
 		t.Fatalf("first zoneKeys call: %v", err)
 	}
 	// A cache hit must not touch the network at all — verified indirectly:
@@ -331,7 +340,8 @@ func TestZoneKeysCoalescesConcurrentCallsForSameZone(t *testing.T) {
 	for range n {
 		go func() {
 			defer wg.Done()
-			_, secure, err := v.zoneKeys(context.Background(), up, "example.test.", 0)
+			n, err := v.node(context.Background(), up, "example.test.", 0)
+			secure := n.status == Secure
 			if err != nil || !secure {
 				t.Errorf("zoneKeys: secure=%v err=%v", secure, err)
 			}
@@ -388,7 +398,7 @@ func TestValidateDenialNSECProvesNXDOMAIN(t *testing.T) {
 	resp.Question = []dns.RR{&dns.A{Hdr: dns.Header{Name: "missing.example.test.", Class: dns.ClassINET}}}
 	resp.Ns = []dns.RR{coverQname, coverQnameSig, coverWildcard, coverWildcardSig}
 
-	secure, signed, err := v.Validate(context.Background(), up, resp)
+	secure, signed, err := validate(v, up, resp)
 	if err != nil {
 		t.Fatalf("Validate: %v", err)
 	}
@@ -420,7 +430,7 @@ func TestValidateDenialNSECCompactDenialSynthesis(t *testing.T) {
 	resp.Question = []dns.RR{&dns.A{Hdr: dns.Header{Name: qname, Class: dns.ClassINET}}}
 	resp.Ns = []dns.RR{n, sig}
 
-	secure, signed, err := v.Validate(context.Background(), up, resp)
+	secure, signed, err := validate(v, up, resp)
 	if err != nil {
 		t.Fatalf("Validate: %v", err)
 	}
@@ -446,7 +456,7 @@ func TestValidateDenialNSECProvesNODATA(t *testing.T) {
 	resp.Question = []dns.RR{&dns.AAAA{Hdr: dns.Header{Name: "example.test.", Class: dns.ClassINET}}}
 	resp.Ns = []dns.RR{n, sig}
 
-	secure, signed, err := v.Validate(context.Background(), up, resp)
+	secure, signed, err := validate(v, up, resp)
 	if err != nil {
 		t.Fatalf("Validate: %v", err)
 	}
@@ -471,7 +481,7 @@ func TestValidateDenialNSECRejectsNonCoveringProof(t *testing.T) {
 	resp.Question = []dns.RR{&dns.A{Hdr: dns.Header{Name: "nowhere-near.example.test.", Class: dns.ClassINET}}}
 	resp.Ns = []dns.RR{n1, sig1, n2, sig2}
 
-	secure, signed, err := v.Validate(context.Background(), up, resp)
+	secure, signed, err := validate(v, up, resp)
 	if err != nil {
 		t.Fatalf("Validate: %v", err)
 	}
@@ -567,7 +577,7 @@ func TestValidateDenialNSEC3ProvesNXDOMAIN(t *testing.T) {
 	resp.Question = []dns.RR{&dns.A{Hdr: dns.Header{Name: qname, Class: dns.ClassINET}}}
 	resp.Ns = []dns.RR{coverQname, coverQnameSig, ceRR, ceSig}
 
-	secure, signed, err := v.Validate(context.Background(), up, resp)
+	secure, signed, err := validate(v, up, resp)
 	if err != nil {
 		t.Fatalf("Validate: %v", err)
 	}
@@ -592,7 +602,7 @@ func TestValidateDenialNSEC3ProvesNODATA(t *testing.T) {
 	resp.Question = []dns.RR{&dns.AAAA{Hdr: dns.Header{Name: "example.test.", Class: dns.ClassINET}}}
 	resp.Ns = []dns.RR{n, sig}
 
-	secure, signed, err := v.Validate(context.Background(), up, resp)
+	secure, signed, err := validate(v, up, resp)
 	if err != nil {
 		t.Fatalf("Validate: %v", err)
 	}

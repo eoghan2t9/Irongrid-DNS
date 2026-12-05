@@ -651,6 +651,9 @@ func carryOverUneditable(cfg, running *config.Config) {
 	cfg.Tunnel.CloudflareAPIToken = running.Tunnel.CloudflareAPIToken
 	cfg.Tunnel.CloudflareAccountID = running.Tunnel.CloudflareAccountID
 	cfg.CloudflareDNS = running.CloudflareDNS
+	// File-only DNSSEC options: a save must not turn local validation off.
+	cfg.DNSSEC.ValidateLocally = running.DNSSEC.ValidateLocally
+	cfg.DNSSEC.ExperimentalMLDSA = running.DNSSEC.ExperimentalMLDSA
 }
 
 type durationBinding struct {
