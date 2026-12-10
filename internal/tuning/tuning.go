@@ -336,30 +336,21 @@ func memLimitFor(memBytes uint64, fromCgroup bool) uint64 {
 	return uint64(float64(memBytes) * f)
 }
 
-// gogcFor scales GOGC to how much memory is actually available. GOMEMLIMIT
-// is the hard backstop against OOM regardless of this value, but on a tight
-// budget a high GOGC still wastes CPU: the heap grows close to the limit
-// before every collection, so each cycle does more work, and per the Go
-// runtime/debug docs, repeated near-limit collections can thrash instead of
-// making progress. A lower GOGC on constrained boxes collects earlier and
-// cheaper; a generous one on well-resourced boxes trades that memory for
-// fewer, cheaper collections overall.
+// gogcFor scales GOGC down on constrained boxes, where collecting earlier
+// keeps the heap well clear of GOMEMLIMIT. It never goes above Go's default of
+// 100: a bigger box doesn't make the live set (filter tables, caches) any
+// bigger, so extra headroom is just resident memory. Measured with 8 lists on
+// an 8 GiB host, GOGC=200 held ~100 MB more RSS than 100 for no measurable
+// CPU saving.
 func gogcFor(memBytes uint64) int {
-	const (
-		mib = 1 << 20
-		gib = 1 << 30
-	)
+	const mib = 1 << 20
 	switch {
 	case memBytes <= 256*mib:
 		return 40
 	case memBytes <= 512*mib:
 		return 60
-	case memBytes <= 1*gib:
-		return 100
-	case memBytes <= 4*gib:
-		return 150
 	default:
-		return 200
+		return 100
 	}
 }
 

@@ -12,9 +12,9 @@ func TestGogcForScalesWithMemory(t *testing.T) {
 		{256 << 20, 40},
 		{512 << 20, 60},
 		{1 << 30, 100},
-		{2 << 30, 150},
-		{4 << 30, 150},
-		{16 << 30, 200},
+		{2 << 30, 100},
+		{4 << 30, 100},
+		{16 << 30, 100},
 	}
 	for _, c := range cases {
 		if got := gogcFor(c.mem); got != c.want {
