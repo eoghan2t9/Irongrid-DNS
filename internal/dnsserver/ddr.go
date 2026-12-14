@@ -3,13 +3,13 @@ package dnsserver
 import (
 	"net"
 	"net/netip"
-	"sort"
 	"strconv"
 	"strings"
 
 	"codeberg.org/miekg/dns"
 	"codeberg.org/miekg/dns/dnsutil"
 	"codeberg.org/miekg/dns/svcb"
+
 	"github.com/eoghan2t9/Irongrid-DNS/internal/dnsname"
 )
 
@@ -111,6 +111,8 @@ func ddrAnswer(r *dns.Msg, q dnsname.Question, cfg *DDRConfig, local net.IP) *dn
 	}
 
 	add := func(prio uint16, alpn []string, port, defPort int, dohPath string) {
+		// SvcParams go on the wire in ascending key order (RFC 9460 section
+		// 2.2): alpn, port, ipv4hint or ipv6hint, then dohpath.
 		kv := []svcb.Pair{&svcb.ALPN{Alpn: alpn}}
 		if port != defPort {
 			kv = append(kv, &svcb.PORT{Port: uint16(port)})
@@ -119,8 +121,6 @@ func ddrAnswer(r *dns.Msg, q dnsname.Question, cfg *DDRConfig, local net.IP) *dn
 		if dohPath != "" {
 			kv = append(kv, &svcb.DOHPATH{Template: dohPath + "{?dns}"})
 		}
-		// SvcParams must be in ascending key order on the wire.
-		sort.Slice(kv, func(i, j int) bool { return svcb.PairToKey(kv[i]) < svcb.PairToKey(kv[j]) })
 		m.Answer = append(m.Answer, &dns.SVCB{
 			Hdr:      dns.Header{Name: q.Name, Class: dns.ClassINET, TTL: ddrTTL},
 			Priority: prio,

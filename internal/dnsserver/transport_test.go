@@ -17,6 +17,7 @@ import (
 	"github.com/quic-go/quic-go"
 
 	"github.com/eoghan2t9/Irongrid-DNS/internal/cert"
+	"github.com/eoghan2t9/Irongrid-DNS/internal/dnswire"
 )
 
 // RFC 9462 §6.4: nothing under resolver.arpa may be forwarded.
@@ -47,16 +48,16 @@ func TestDoHHTTPSemantics(t *testing.T) {
 	h, _ := conformHandler(t)
 	m := NewManager(h, nil)
 
-	ok := postDoH(m, conformQuery(t, "fresh.example.", dns.TypeA, false, nil).Data)
+	ok := postDoH(m, dnswire.Bytes(conformQuery(t, "fresh.example.", dns.TypeA, false, nil)))
 	if got := ok.Header().Get("Cache-Control"); got != "private, max-age=300" {
 		t.Errorf("answer Cache-Control = %q", got)
 	}
-	nx := postDoH(m, conformQuery(t, "nx.example.", dns.TypeA, false, nil).Data)
+	nx := postDoH(m, dnswire.Bytes(conformQuery(t, "nx.example.", dns.TypeA, false, nil)))
 	if got := nx.Header().Get("Cache-Control"); got != "private, max-age=300" {
 		t.Errorf("negative Cache-Control = %q", got)
 	}
 	response := conformQuery(t, "fresh.example.", dns.TypeA, false, func(q *dns.Msg) { q.Response = true })
-	if rec := postDoH(m, response.Data); rec.Code != http.StatusBadRequest {
+	if rec := postDoH(m, dnswire.Bytes(response)); rec.Code != http.StatusBadRequest {
 		t.Errorf("response packet: HTTP %d, want 400", rec.Code)
 	}
 	rec := httptest.NewRecorder()
@@ -80,7 +81,7 @@ func TestPaddedQueryGetsPaddedReply(t *testing.T) {
 	}
 	m := NewManager(h, nil)
 	for range 2 { // cold, then cached
-		if n := postDoH(m, query().Data).Body.Len(); n != 468 {
+		if n := postDoH(m, dnswire.Bytes(query())).Body.Len(); n != 468 {
 			t.Errorf("DoH reply is %d bytes, want 468", n)
 		}
 		time.Sleep(20 * time.Millisecond)
@@ -125,8 +126,8 @@ func TestDoQProtocolRules(t *testing.T) {
 				edit(m)
 			}
 		})
-		binary.BigEndian.PutUint16(q.Data, id)
-		if _, err := stream.Write(append(binary.BigEndian.AppendUint16(nil, uint16(len(q.Data))), q.Data...)); err != nil {
+		binary.BigEndian.PutUint16(dnswire.Bytes(q), id)
+		if _, err := stream.Write(q.Data); err != nil {
 			return nil, err
 		}
 		_ = stream.Close()

@@ -22,6 +22,7 @@ import (
 	"codeberg.org/miekg/dns"
 	"github.com/quic-go/quic-go"
 
+	"github.com/eoghan2t9/Irongrid-DNS/internal/dnswire"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/recursive"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/tuning"
 )
@@ -750,7 +751,7 @@ func (u *Upstream) queryDoH(ctx context.Context, m *dns.Msg) (*dns.Msg, error) {
 			u.markResult(err)
 			return nil, err
 		}
-		r := &dns.Msg{Data: body}
+		r := dnswire.NewMsg(body)
 		if err := r.Unpack(); err != nil {
 			u.markResult(err)
 			return nil, err

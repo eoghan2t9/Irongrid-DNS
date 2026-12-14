@@ -44,6 +44,7 @@ import (
 
 	"github.com/eoghan2t9/Irongrid-DNS/internal/config"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/dnsname"
+	"github.com/eoghan2t9/Irongrid-DNS/internal/dnswire"
 )
 
 // ---------- helpers ----------
@@ -371,7 +372,7 @@ func runSmoke(t *testing.T, shared bool) {
 	t.Run("doh-over-http2", func(t *testing.T) {
 		m := dns.NewMsg("ok-doh.smoke.test.", dns.TypeA)
 		_ = m.Pack()
-		wire := m.Data
+		wire := dnswire.Bytes(m)
 		req, _ := http.NewRequest(http.MethodPost, fmt.Sprintf("https://127.0.0.1:%d/dns-query", e.doh), bytes.NewReader(wire))
 		req.Header.Set("Content-Type", "application/dns-message")
 		req.Header.Set("Accept", "application/dns-message")
@@ -385,7 +386,7 @@ func runSmoke(t *testing.T, shared bool) {
 		}
 		body, _ := io.ReadAll(resp.Body)
 		var ans dns.Msg
-		ans.Data = body
+		ans.Data = dnswire.Frame(body)
 		if err := ans.Unpack(); err != nil || firstA(&ans) != "198.51.100.10" {
 			t.Fatalf("DoH answer %q err=%v status=%d", firstA(&ans), err, resp.StatusCode)
 		}

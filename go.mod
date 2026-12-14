@@ -6,7 +6,7 @@ toolchain go1.27.5
 
 require (
 	charm.land/huh/v2 v2.0.3
-	codeberg.org/miekg/dns v0.6.153
+	codeberg.org/miekg/dns v0.6.157
 	github.com/ProtonMail/go-crypto v1.5.2
 	github.com/andybalholm/brotli v1.3.0
 	github.com/creack/pty v1.1.24

@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"codeberg.org/miekg/dns"
+
+	"github.com/eoghan2t9/Irongrid-DNS/internal/dnswire"
 )
 
 // queryPadBlock is the block size RFC 8467 §4.1 recommends for queries.
@@ -26,7 +28,7 @@ func padded(m *dns.Msg) (*dns.Msg, error) {
 		return nil, err
 	}
 	// 4 bytes of option framing, then the padding itself.
-	need := (queryPadBlock - (len(c.Data)+4)%queryPadBlock) % queryPadBlock
+	need := (queryPadBlock - (len(dnswire.Bytes(c))+4)%queryPadBlock) % queryPadBlock
 	c.Pseudo = append(c.Pseudo, &dns.PADDING{Padding: strings.Repeat("00", need)})
 	c.Data = nil
 	return c, nil
@@ -44,8 +46,9 @@ func encryptedQuery(m *dns.Msg) ([]byte, error) {
 	if err := c.Pack(); err != nil {
 		return nil, err
 	}
-	c.Data[0], c.Data[1] = 0, 0
-	return c.Data, nil
+	b := dnswire.Bytes(c)
+	b[0], b[1] = 0, 0
+	return b, nil
 }
 
 // sameQuestion reports whether reply r answers the question in q (RFC 5452

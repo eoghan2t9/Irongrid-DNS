@@ -4,6 +4,7 @@
 package cache
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"codeberg.org/miekg/dns"
 
 	"github.com/eoghan2t9/Irongrid-DNS/internal/dnsname"
+	"github.com/eoghan2t9/Irongrid-DNS/internal/dnswire"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/kvstore"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/tuning"
 )
@@ -913,7 +915,7 @@ func unpackEntry(raw []byte, now time.Time) *dns.Msg {
 		return nil
 	}
 	stored := int64(binary.BigEndian.Uint64(raw[:cacheEntryPrefixLen]))
-	m := &dns.Msg{Data: raw[cacheEntryPrefixLen:]}
+	m := dnswire.NewMsg(raw[cacheEntryPrefixLen:])
 	if err := m.Unpack(); err != nil {
 		return nil
 	}
@@ -956,7 +958,7 @@ func (c *Cache) Set(ctx context.Context, q dnsname.Question, m *dns.Msg, capTTL 
 	if err := mc.Pack(); err != nil {
 		return
 	}
-	packed := mc.Data
+	packed := dnswire.Bytes(mc)
 	buf := make([]byte, cacheEntryPrefixLen+len(packed))
 	now := time.Now()
 	binary.BigEndian.PutUint64(buf[:cacheEntryPrefixLen], uint64(now.Unix()))
@@ -1001,8 +1003,7 @@ func (c *Cache) SetNegative(ctx context.Context, q dnsname.Question, m *dns.Msg,
 	if err := mc.Pack(); err != nil {
 		return
 	}
-	raw := make([]byte, len(mc.Data))
-	copy(raw, mc.Data)
+	raw := bytes.Clone(dnswire.Bytes(mc))
 	h := keyHash(q)
 	now := time.Now()
 	if c.l1 != nil {
@@ -1046,7 +1047,7 @@ func (c *Cache) getNegative(ctx context.Context, h uint64) *dns.Msg {
 // unpackNegative decodes a stored negative entry (no TTL rebasing needed;
 // the store expiry already bounds it).
 func unpackNegative(raw []byte) *dns.Msg {
-	m := &dns.Msg{Data: raw}
+	m := dnswire.NewMsg(raw)
 	if err := m.Unpack(); err != nil {
 		return nil
 	}

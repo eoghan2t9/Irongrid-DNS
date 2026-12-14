@@ -11,6 +11,7 @@ import (
 
 	"github.com/eoghan2t9/Irongrid-DNS/internal/cache"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/dnsname"
+	"github.com/eoghan2t9/Irongrid-DNS/internal/dnswire"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/filter"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/upstream"
 )
@@ -147,7 +148,7 @@ func TestParseUDPFastQueryReadsDOBit(t *testing.T) {
 		if err := m.Pack(); err != nil {
 			t.Fatalf("pack: %v", err)
 		}
-		_, q, _, ok := parseUDPFastQuery(m.Data, false)
+		_, q, _, ok := parseUDPFastQuery(dnswire.Bytes(m), false)
 		if !ok || q.DO != do {
 			t.Errorf("ok=%v DO=%v, want DO=%v", ok, q.DO, do)
 		}

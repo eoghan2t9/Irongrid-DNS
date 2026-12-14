@@ -18,6 +18,7 @@ import (
 	"github.com/quic-go/quic-go/http3"
 
 	"github.com/eoghan2t9/Irongrid-DNS/internal/cert"
+	"github.com/eoghan2t9/Irongrid-DNS/internal/dnswire"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/filter"
 )
 
@@ -77,7 +78,7 @@ func TestDoH3RoundTrip(t *testing.T) {
 		if err := m.Pack(); err != nil {
 			t.Fatalf("pack query: %v", err)
 		}
-		url := "https://" + addr + "/dns-query?dns=" + base64.RawURLEncoding.EncodeToString(m.Data)
+		url := "https://" + addr + "/dns-query?dns=" + base64.RawURLEncoding.EncodeToString(dnswire.Bytes(m))
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
 		if err != nil {
 			t.Fatalf("request: %v", err)
@@ -94,7 +95,7 @@ func TestDoH3RoundTrip(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read body: %v", err)
 		}
-		out := &dns.Msg{Data: body}
+		out := dnswire.NewMsg(body)
 		if err := out.Unpack(); err != nil {
 			t.Fatalf("unpack DoH3 response: %v", err)
 		}

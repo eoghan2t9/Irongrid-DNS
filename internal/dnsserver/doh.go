@@ -18,6 +18,7 @@ import (
 	"github.com/quic-go/quic-go"
 	"github.com/quic-go/quic-go/http3"
 
+	"github.com/eoghan2t9/Irongrid-DNS/internal/dnswire"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/tuning"
 )
 
@@ -222,7 +223,7 @@ func (m *Manager) handleDoH(w http.ResponseWriter, r *http.Request, proto string
 			http.Error(w, "invalid dns parameter", http.StatusBadRequest)
 			return
 		}
-		msg = &dns.Msg{Data: raw}
+		msg = dnswire.NewMsg(raw)
 		err = msg.Unpack()
 	case http.MethodPost:
 		if ct := r.Header.Get("Content-Type"); ct != "" && !strings.Contains(ct, dnsMessageContentType) {
@@ -252,7 +253,7 @@ func (m *Manager) handleDoH(w http.ResponseWriter, r *http.Request, proto string
 			putPackBuf(buf)
 			buf = nil
 		}
-		msg = &dns.Msg{Data: body}
+		msg = dnswire.NewMsg(body)
 		err = msg.Unpack()
 		// Clear msg.Data before returning buf to packBufPool: Handler.serve
 		// re-unpacks r.Data when a non-EDNS query has empty Answer/Ns/Extra/Pseudo.
@@ -303,7 +304,7 @@ func (m *Manager) handleDoH(w http.ResponseWriter, r *http.Request, proto string
 // for: the smallest answer TTL, or the SOA minimum for a negative answer.
 // "private" because answers depend on the client's filtering policy.
 func dohCacheControl(wire []byte) string {
-	m := &dns.Msg{Data: wire}
+	m := dnswire.NewMsg(wire)
 	if err := m.Unpack(); err != nil || (m.Rcode != dns.RcodeSuccess && m.Rcode != dns.RcodeNameError) {
 		return "no-store"
 	}

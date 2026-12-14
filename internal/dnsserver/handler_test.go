@@ -13,7 +13,9 @@ import (
 
 	"codeberg.org/miekg/dns"
 	"codeberg.org/miekg/dns/dnsutil"
+
 	"github.com/eoghan2t9/Irongrid-DNS/internal/dnsname"
+	"github.com/eoghan2t9/Irongrid-DNS/internal/dnswire"
 
 	"github.com/eoghan2t9/Irongrid-DNS/internal/cache"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/filter"
@@ -89,7 +91,7 @@ func (f *fakeWriter) RemoteAddr() net.Addr {
 // them into f.msg mirrors what a real client receives. A malformed payload
 // leaves f.msg nil rather than failing the write.
 func (f *fakeWriter) Write(b []byte) (int, error) {
-	m := &dns.Msg{Data: b}
+	m := dnswire.NewMsg(b)
 	if err := m.Unpack(); err == nil {
 		f.msg = m
 	}
@@ -2502,7 +2504,7 @@ func TestServeUDPRaw(t *testing.T) {
 		t.Fatal(err)
 	}
 	fw := &fakeWriter{}
-	if !h.ServeUDPRaw(fw, qPlain.Data) {
+	if !h.ServeUDPRaw(fw, dnswire.Bytes(qPlain)) {
 		t.Fatal("expected ServeUDPRaw to handle cached plain UDP query")
 	}
 	if fw.msg == nil || fw.msg.ID != 0xBEEF || len(fw.msg.Answer) != 1 {
@@ -2518,7 +2520,7 @@ func TestServeUDPRaw(t *testing.T) {
 		t.Fatal(err)
 	}
 	fwEDNS := &fakeWriter{}
-	if !h.ServeUDPRaw(fwEDNS, qEDNS.Data) {
+	if !h.ServeUDPRaw(fwEDNS, dnswire.Bytes(qEDNS)) {
 		t.Fatal("expected ServeUDPRaw to handle cached EDNS0 UDP query")
 	}
 	if fwEDNS.msg == nil || fwEDNS.msg.ID != 0xCAFE {
@@ -2534,7 +2536,7 @@ func TestServeUDPRaw(t *testing.T) {
 	if err := qCookie.Pack(); err != nil {
 		t.Fatal(err)
 	}
-	if h.ServeUDPRaw(&fakeWriter{}, qCookie.Data) {
+	if h.ServeUDPRaw(&fakeWriter{}, dnswire.Bytes(qCookie)) {
 		t.Fatal("expected ServeUDPRaw to fall back when cookies are enabled and query carries a cookie")
 	}
 	h.Cookies.Store(false)
@@ -2545,7 +2547,7 @@ func TestServeUDPRaw(t *testing.T) {
 	if err := qMiss.Pack(); err != nil {
 		t.Fatal(err)
 	}
-	if h.ServeUDPRaw(&fakeWriter{}, qMiss.Data) {
+	if h.ServeUDPRaw(&fakeWriter{}, dnswire.Bytes(qMiss)) {
 		t.Fatal("expected ServeUDPRaw to return false on cache miss")
 	}
 
@@ -2574,7 +2576,7 @@ func BenchmarkHandlerUDPRawCacheHit(b *testing.B) {
 	}
 	for b.Loop() {
 		fw := &fakeWriter{}
-		if !h.ServeUDPRaw(fw, m.Data) || fw.msg == nil {
+		if !h.ServeUDPRaw(fw, dnswire.Bytes(m)) || fw.msg == nil {
 			b.Fatal("expected raw cache hit")
 		}
 	}

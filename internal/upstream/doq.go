@@ -11,6 +11,7 @@ import (
 	"codeberg.org/miekg/dns"
 	"github.com/quic-go/quic-go"
 
+	"github.com/eoghan2t9/Irongrid-DNS/internal/dnswire"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/tuning"
 )
 
@@ -184,7 +185,7 @@ func doQStream(ctx context.Context, conn *quic.Conn, m *dns.Msg) (*dns.Msg, erro
 		stream.CancelRead(0)
 		return nil, fmt.Errorf("doq read message: %w", err)
 	}
-	r := &dns.Msg{Data: msgBuf}
+	r := dnswire.NewMsg(msgBuf)
 	if err := r.Unpack(); err != nil {
 		return nil, err
 	}

@@ -13,6 +13,7 @@ import (
 	"golang.org/x/net/ipv4"
 	"golang.org/x/net/ipv6"
 
+	"github.com/eoghan2t9/Irongrid-DNS/internal/dnswire"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/tuning"
 )
 
@@ -122,7 +123,9 @@ func newUDPServer(pc net.PacketConn, handler dns.Handler, stats *Stats, workers 
 		finished: make(chan struct{}),
 	}
 	s.bufs.New = func() any {
-		b := make([]byte, udpMaxPacketSize)
+		// Datagrams are read in behind a spare length prefix, so the buffer
+		// can become a dns.Msg's Data without a copy.
+		b := make([]byte, dns.MsgPrefixSize+udpMaxPacketSize)
 		return &b
 	}
 	s.closeOnce = sync.OnceFunc(func() {
@@ -263,7 +266,7 @@ func (s *udpServer) readLoopBatch() error {
 	for i := range msgs {
 		bp := s.bufs.Get().(*[]byte)
 		bps[i] = bp
-		msgs[i].Buffers = [][]byte{*bp}
+		msgs[i].Buffers = [][]byte{(*bp)[dns.MsgPrefixSize:]}
 	}
 	release := func() {
 		for _, bp := range bps {
@@ -315,7 +318,7 @@ func (s *udpServer) readLoopBatch() error {
 			// returned to the pool above — refill it for the next ReadBatch.
 			nbp := s.bufs.Get().(*[]byte)
 			bps[i] = nbp
-			msgs[i].Buffers = [][]byte{*nbp}
+			msgs[i].Buffers = [][]byte{(*nbp)[dns.MsgPrefixSize:]}
 			msgs[i].N = 0
 		}
 	}
@@ -326,7 +329,7 @@ func (s *udpServer) readLoopBatch() error {
 func (s *udpServer) readLoopSingle() error {
 	for {
 		bp := s.bufs.Get().(*[]byte)
-		buf := *bp
+		buf := (*bp)[dns.MsgPrefixSize:]
 		var (
 			n    int
 			addr *net.UDPAddr
@@ -432,7 +435,8 @@ func (s *udpServer) handle(job udpJob) {
 		w.conn, w.pc, w.addr, w.batchWrites = nil, nil, nil, nil
 		udpWriterPool.Put(w)
 	}()
-	if rh, ok := s.handler.(udpRawHandler); ok && rh.ServeUDPRaw(w, (*job.bp)[:job.n]) {
+	pkt := (*job.bp)[dns.MsgPrefixSize:][:job.n]
+	if rh, ok := s.handler.(udpRawHandler); ok && rh.ServeUDPRaw(w, pkt) {
 		return
 	}
 	req := reqPool.Get().(*dns.Msg)
@@ -440,14 +444,15 @@ func (s *udpServer) handle(job udpJob) {
 		*req = dns.Msg{}
 		reqPool.Put(req)
 	}()
-	req.Data = (*job.bp)[:job.n]
+	dnswire.SetLen(*job.bp, job.n)
+	req.Data = (*job.bp)[:dns.MsgPrefixSize+job.n]
 	if err := req.Unpack(); err != nil {
 		// Unparseable: drop, matching miekg/dns's serveDNS (a FORMERR reply
 		// to a malformed datagram is amplification surface).
 		if s.stats != nil {
 			s.stats.UDPInvalid.Add(1)
 		}
-		if reply := formErrReply((*job.bp)[:job.n], err); reply != nil {
+		if reply := formErrReply(pkt, err); reply != nil {
 			_, _ = w.Write(reply)
 		}
 		return

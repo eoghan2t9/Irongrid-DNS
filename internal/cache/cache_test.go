@@ -15,6 +15,7 @@ import (
 	"codeberg.org/miekg/dns/dnsutil"
 
 	"github.com/eoghan2t9/Irongrid-DNS/internal/dnsname"
+	"github.com/eoghan2t9/Irongrid-DNS/internal/dnswire"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/kvstore"
 )
 
@@ -772,7 +773,7 @@ func TestLookupRawMultiAnswerTTLOffsets(t *testing.T) {
 	if err := m.Pack(); err != nil {
 		t.Fatalf("pack: %v", err)
 	}
-	packed := m.Data
+	packed := dnswire.Bytes(m)
 	off := ttlOffsets(packed)
 	if len(off) != 8 {
 		t.Fatalf("offsets = %v, want 8", off)
@@ -865,7 +866,7 @@ func TestL1RehydrationHonorsRealRemainingTTL(t *testing.T) {
 	if err := m.Pack(); err != nil {
 		t.Fatalf("pack: %v", err)
 	}
-	packed := m.Data
+	packed := dnswire.Bytes(m)
 	buf := make([]byte, cacheEntryPrefixLen+len(packed))
 	binary.BigEndian.PutUint64(buf[:cacheEntryPrefixLen], uint64(time.Now().Unix()))
 	copy(buf[cacheEntryPrefixLen:], packed)
@@ -939,7 +940,7 @@ func prefetchTestCache(t *testing.T, q dnsname.Question, ttl, age time.Duration)
 	if err := m.Pack(); err != nil {
 		t.Fatal(err)
 	}
-	packed := m.Data
+	packed := dnswire.Bytes(m)
 	now := time.Now().Add(-age)
 	buf := make([]byte, cacheEntryPrefixLen+len(packed))
 	binary.BigEndian.PutUint64(buf[:cacheEntryPrefixLen], uint64(now.Unix()))

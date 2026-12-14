@@ -10,6 +10,8 @@ import (
 
 	"codeberg.org/miekg/dns"
 	"github.com/quic-go/quic-go"
+
+	"github.com/eoghan2t9/Irongrid-DNS/internal/dnswire"
 )
 
 // startDoQ launches the RFC 9250 DNS-over-QUIC listener.
@@ -151,7 +153,7 @@ func (m *Manager) handleDoQStream(conn *quic.Conn, stream *quic.Stream) {
 	if _, err := io.ReadFull(stream, msgBuf); err != nil {
 		return
 	}
-	req := &dns.Msg{Data: msgBuf}
+	req := dnswire.NewMsg(msgBuf)
 	if err := req.Unpack(); err != nil {
 		abort("malformed message")
 		return

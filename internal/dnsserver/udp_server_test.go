@@ -13,6 +13,7 @@ import (
 
 	"github.com/eoghan2t9/Irongrid-DNS/internal/cache"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/dnsname"
+	"github.com/eoghan2t9/Irongrid-DNS/internal/dnswire"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/filter"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/upstream"
 )
@@ -123,7 +124,7 @@ func (h *blockingDNSHandler) ServeDNS(_ context.Context, w dns.ResponseWriter, r
 	m := new(dns.Msg)
 	dnsname.SetReply(m, r)
 	_ = m.Pack()
-	_, _ = w.Write(m.Data)
+	_, _ = w.Write(dnswire.Bytes(m))
 }
 
 // TestUDPServerOverloadIsMeasured verifies a blocked handler cannot stop the
@@ -153,7 +154,7 @@ func TestUDPServerOverloadIsMeasured(t *testing.T) {
 	if err := m.Pack(); err != nil {
 		t.Fatalf("pack: %v", err)
 	}
-	wire := m.Data
+	wire := dnswire.Bytes(m)
 	const packets = 16
 	for range packets {
 		if _, err := client.Write(wire); err != nil {

@@ -17,6 +17,7 @@ import (
 	"codeberg.org/miekg/dns/dnsutil"
 
 	"github.com/eoghan2t9/Irongrid-DNS/internal/cert"
+	"github.com/eoghan2t9/Irongrid-DNS/internal/dnswire"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/filter"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/geoip"
 )
@@ -161,7 +162,7 @@ func TestDoHASNHeader(t *testing.T) {
 		if err := m.Pack(); err != nil {
 			t.Fatalf("pack: %v", err)
 		}
-		r := httptest.NewRequest(http.MethodGet, "/dns-query?dns="+base64.RawURLEncoding.EncodeToString(m.Data), nil)
+		r := httptest.NewRequest(http.MethodGet, "/dns-query?dns="+base64.RawURLEncoding.EncodeToString(dnswire.Bytes(m)), nil)
 		r.RemoteAddr = remote
 		w := httptest.NewRecorder()
 		mgr.handleDoH(w, r, "doh")
@@ -235,7 +236,7 @@ func TestDoHHandlerShared(t *testing.T) {
 		if err := m.Pack(); err != nil {
 			t.Fatalf("pack: %v", err)
 		}
-		b64 := base64.RawURLEncoding.EncodeToString(m.Data)
+		b64 := base64.RawURLEncoding.EncodeToString(dnswire.Bytes(m))
 		srv, client := newServer()
 		defer srv.Close()
 
@@ -254,7 +255,7 @@ func TestDoHHandlerShared(t *testing.T) {
 		if _, err := body.ReadFrom(resp.Body); err != nil {
 			t.Fatalf("read body: %v", err)
 		}
-		out := &dns.Msg{Data: body.Bytes()}
+		out := dnswire.NewMsg(body.Bytes())
 		if err := out.Unpack(); err != nil {
 			t.Fatalf("unpack: %v", err)
 		}

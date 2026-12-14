@@ -27,6 +27,8 @@ import (
 	"time"
 
 	"codeberg.org/miekg/dns"
+
+	"github.com/eoghan2t9/Irongrid-DNS/internal/dnswire"
 )
 
 // qnames is the default query mix — a handful of real, cacheable domains.
@@ -187,7 +189,7 @@ func dohExchange(c *http.Client, url string, m *dns.Msg) error {
 	if err := m.Pack(); err != nil {
 		return err
 	}
-	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(m.Data))
+	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(dnswire.Bytes(m)))
 	if err != nil {
 		return err
 	}
@@ -206,7 +208,7 @@ func dohExchange(c *http.Client, url string, m *dns.Msg) error {
 		return err
 	}
 	r := new(dns.Msg)
-	r.Data = buf.Bytes()
+	r.Data = dnswire.Frame(buf.Bytes())
 	if err := r.Unpack(); err != nil {
 		return fmt.Errorf("doh decode: %w", err)
 	}

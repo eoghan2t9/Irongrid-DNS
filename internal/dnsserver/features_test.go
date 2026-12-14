@@ -7,6 +7,7 @@ import (
 	"codeberg.org/miekg/dns"
 	"codeberg.org/miekg/dns/dnsutil"
 
+	"github.com/eoghan2t9/Irongrid-DNS/internal/dnswire"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/filter"
 )
 
@@ -107,7 +108,7 @@ func TestEDNSPadding(t *testing.T) {
 	if err := w.msg.Pack(); err != nil {
 		t.Fatalf("pack padded response: %v", err)
 	}
-	if n := len(w.msg.Data); n%responsePadBlock != 0 {
+	if n := len(dnswire.Bytes(w.msg)); n%responsePadBlock != 0 {
 		t.Fatalf("padded length %d, want a multiple of %d", n, responsePadBlock)
 	}
 

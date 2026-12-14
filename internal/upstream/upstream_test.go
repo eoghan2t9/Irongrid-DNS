@@ -27,6 +27,7 @@ import (
 
 	"github.com/eoghan2t9/Irongrid-DNS/internal/cert"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/dnsname"
+	"github.com/eoghan2t9/Irongrid-DNS/internal/dnswire"
 )
 
 func aQuery() *dns.Msg {
@@ -68,7 +69,7 @@ func serveOneAnswer(conn net.Conn, ip string) {
 			return
 		}
 		req := new(dns.Msg)
-		req.Data = reqBytes
+		req.Data = dnswire.Frame(reqBytes)
 		if err := req.Unpack(); err != nil {
 			return
 		}
@@ -81,7 +82,7 @@ func serveOneAnswer(conn net.Conn, ip string) {
 		if err := resp.Pack(); err != nil {
 			return
 		}
-		packed := resp.Data
+		packed := dnswire.Bytes(resp)
 		if err := writeLenPrefixed(conn, packed); err != nil {
 			return
 		}
@@ -184,7 +185,7 @@ func startDoQTestServer(t *testing.T) (addr string, clientTLS *tls.Config, accep
 							return
 						}
 						req := new(dns.Msg)
-						req.Data = reqBytes
+						req.Data = dnswire.Frame(reqBytes)
 						if err := req.Unpack(); err != nil {
 							return
 						}
@@ -197,7 +198,7 @@ func startDoQTestServer(t *testing.T) (addr string, clientTLS *tls.Config, accep
 						if err := resp.Pack(); err != nil {
 							return
 						}
-						packed := resp.Data
+						packed := dnswire.Bytes(resp)
 						_ = writeLenPrefixed(stream, packed)
 					}()
 				}
@@ -397,7 +398,7 @@ func startDoQTestServerWithHang(t *testing.T) (addr string, clientTLS *tls.Confi
 						}
 						defer stream.Close()
 						req := new(dns.Msg)
-						req.Data = reqBytes
+						req.Data = dnswire.Frame(reqBytes)
 						if err := req.Unpack(); err != nil {
 							return
 						}
@@ -410,7 +411,7 @@ func startDoQTestServerWithHang(t *testing.T) (addr string, clientTLS *tls.Confi
 						if err := resp.Pack(); err != nil {
 							return
 						}
-						packed := resp.Data
+						packed := dnswire.Bytes(resp)
 						_ = writeLenPrefixed(stream, packed)
 					}()
 				}
@@ -602,7 +603,7 @@ func TestDoHRetriesStaleConnection(t *testing.T) {
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		req := new(dns.Msg)
-		req.Data = body
+		req.Data = dnswire.Frame(body)
 		_ = req.Unpack()
 		resp := new(dns.Msg)
 		dnsname.SetReply(resp, req)
@@ -611,7 +612,7 @@ func TestDoHRetriesStaleConnection(t *testing.T) {
 			Addr: netip.MustParseAddr("1.2.3.4"),
 		})
 		_ = resp.Pack()
-		packed := resp.Data
+		packed := dnswire.Bytes(resp)
 		mu.Lock()
 		answered++
 		closeThis := closing
@@ -920,7 +921,7 @@ func TestDoHTransportNegotiatesHTTP2(t *testing.T) {
 		protoCh <- r.ProtoMajor
 		body, _ := io.ReadAll(r.Body)
 		req := new(dns.Msg)
-		req.Data = body
+		req.Data = dnswire.Frame(body)
 		_ = req.Unpack()
 		resp := new(dns.Msg)
 		dnsname.SetReply(resp, req)
@@ -929,7 +930,7 @@ func TestDoHTransportNegotiatesHTTP2(t *testing.T) {
 			Addr: netip.MustParseAddr("1.2.3.4"),
 		})
 		_ = resp.Pack()
-		packed := resp.Data
+		packed := dnswire.Bytes(resp)
 		w.Header().Set("Content-Type", "application/dns-message")
 		_, _ = w.Write(packed)
 	}))

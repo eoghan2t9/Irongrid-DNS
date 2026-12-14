@@ -13,6 +13,7 @@ import (
 	"codeberg.org/miekg/dns"
 
 	"github.com/eoghan2t9/Irongrid-DNS/internal/cache"
+	"github.com/eoghan2t9/Irongrid-DNS/internal/dnswire"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/filter"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/upstream"
 )
@@ -96,7 +97,7 @@ func ask(h *Handler, m *dns.Msg) *dns.Msg {
 func askRaw(t *testing.T, h *Handler, m *dns.Msg) *dns.Msg {
 	t.Helper()
 	w := &fakeWriter{}
-	if !h.ServeUDPRaw(w, m.Data) {
+	if !h.ServeUDPRaw(w, dnswire.Bytes(m)) {
 		t.Fatal("fast path declined a cached question")
 	}
 	return w.msg
@@ -185,10 +186,10 @@ func TestNonQueriesAreNotResolved(t *testing.T) {
 		}
 	}
 	// The library will not pack two questions, so build the datagram by hand.
-	data := conformQuery(t, "primed.example.", dns.TypeA, false, nil).Data
+	data := dnswire.Bytes(conformQuery(t, "primed.example.", dns.TypeA, false, nil))
 	data = append(append([]byte(nil), data...), data[12:]...)
 	data[5] = 2
-	two := &dns.Msg{Data: data}
+	two := dnswire.NewMsg(data)
 	if err := two.Unpack(); err != nil {
 		t.Fatalf("unpack two questions: %v", err)
 	}
@@ -232,11 +233,11 @@ func TestSpecialUseNamesStayLocal(t *testing.T) {
 
 // RFC 6891 §6.1.1: more than one OPT record is a format error.
 func TestFormErrForDuplicateOPT(t *testing.T) {
-	q := conformQuery(t, "example.com.", dns.TypeA, true, nil).Data
+	q := dnswire.Bytes(conformQuery(t, "example.com.", dns.TypeA, true, nil))
 	opt := []byte{0, 0, 41, 4, 208, 0, 0, 0, 0, 0, 0}
 	pkt := append(append([]byte(nil), q...), opt...)
 	binary.BigEndian.PutUint16(pkt[10:12], 2)
-	err := (&dns.Msg{Data: append([]byte(nil), pkt...)}).Unpack()
+	err := dnswire.NewMsg(pkt).Unpack()
 	if err == nil {
 		t.Fatal("duplicate OPT unpacked cleanly")
 	}
@@ -246,7 +247,7 @@ func TestFormErrForDuplicateOPT(t *testing.T) {
 	}
 	// TCP and DoT hand the handler a message parsed only up to the question.
 	h, hits := conformHandler(t)
-	stream := &dns.Msg{Data: append([]byte(nil), pkt...)}
+	stream := dnswire.NewMsg(pkt)
 	stream.Options = dns.MsgOptionUnpackQuestion
 	if err := stream.Unpack(); err != nil {
 		t.Fatalf("question unpack: %v", err)

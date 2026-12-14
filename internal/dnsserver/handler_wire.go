@@ -13,8 +13,10 @@ import (
 
 	"codeberg.org/miekg/dns"
 	"codeberg.org/miekg/dns/dnsutil"
+
 	"github.com/eoghan2t9/Irongrid-DNS/internal/cache"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/dnsname"
+	"github.com/eoghan2t9/Irongrid-DNS/internal/dnswire"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/filter"
 	"github.com/eoghan2t9/Irongrid-DNS/internal/querylog"
 )
@@ -275,7 +277,7 @@ func padMessage(m *dns.Msg, block int) *dns.Msg {
 	// so the packed total lands on a multiple of block.
 	c.Data = nil
 	if err := c.Pack(); err == nil {
-		base := len(c.Data) + 4
+		base := len(dnswire.Bytes(c)) + 4
 		if need := block - (base % block); need != block {
 			c.Pseudo = append(c.Pseudo, &dns.PADDING{Padding: strings.Repeat("00", need)})
 		}
@@ -329,12 +331,12 @@ func (h *Handler) write(w dns.ResponseWriter, m *dns.Msg, r *dns.Msg, proto stri
 		if err := m.Pack(); err != nil {
 			return err
 		}
-		if proto != "udp" || len(m.Data) <= clientUDPSize(r) {
+		if proto != "udp" || len(dnswire.Bytes(m)) <= clientUDPSize(r) {
 			if w.Conn() != nil {
 				_, werr := m.WriteTo(w)
 				return werr
 			}
-			_, werr := w.Write(m.Data)
+			_, werr := w.Write(dnswire.Bytes(m))
 			return werr
 		}
 	}
@@ -366,7 +368,7 @@ func (h *Handler) write(w dns.ResponseWriter, m *dns.Msg, r *dns.Msg, proto stri
 	if err := out.Pack(); err != nil {
 		return err
 	}
-	_, err := w.Write(out.Data)
+	_, err := w.Write(dnswire.Bytes(out))
 	return err
 }
 
@@ -417,11 +419,14 @@ func (h *Handler) writeRawPacked(w dns.ResponseWriter, res cache.LookupResult, r
 		return false, nil
 	}
 	buf := getPackBuf()
-	if len(raw)+optRecordLen > len(buf) {
-		buf = make([]byte, len(raw)+optRecordLen)
+	if size := dns.MsgPrefixSize + len(raw) + optRecordLen; size > len(buf) {
+		buf = make([]byte, size)
 	}
-	n := copy(buf, raw)
-	question := buf[12 : 12+nameLen]
+	// The message is built behind its length prefix, so a stream reply needs
+	// no second copy.
+	msg := buf[dns.MsgPrefixSize:]
+	n := copy(msg, raw)
+	question := msg[12 : 12+nameLen]
 	if reply.wireName != nil {
 		if len(reply.wireName) != nameLen {
 			putPackBuf(buf)
@@ -433,14 +438,14 @@ func (h *Handler) writeRawPacked(w dns.ResponseWriter, res cache.LookupResult, r
 		return false, nil
 	}
 	// The stored bytes carry the original query's ID and flags.
-	buf[0], buf[1] = byte(reply.id>>8), byte(reply.id)
-	buf[2] &^= 0x01
+	msg[0], msg[1] = byte(reply.id>>8), byte(reply.id)
+	msg[2] &^= 0x01
 	if reply.rd {
-		buf[2] |= 0x01
+		msg[2] |= 0x01
 	}
-	buf[3] &^= 0x10
+	msg[3] &^= 0x10
 	if reply.cd {
-		buf[3] |= 0x10
+		msg[3] |= 0x10
 	}
 	if !res.Negative {
 		// Rebase every answer TTL to its remaining lifetime, floor 1 so a
@@ -451,21 +456,22 @@ func (h *Handler) writeRawPacked(w dns.ResponseWriter, res cache.LookupResult, r
 			if int(off)+4 > n {
 				break
 			}
-			ttl := binary.BigEndian.Uint32(buf[off : off+4])
+			ttl := binary.BigEndian.Uint32(msg[off : off+4])
 			if elapsed > 0 && ttl > uint32(elapsed) {
 				ttl -= uint32(elapsed)
 			} else {
 				ttl = 1
 			}
-			binary.BigEndian.PutUint32(buf[off:off+4], ttl)
+			binary.BigEndian.PutUint32(msg[off:off+4], ttl)
 		}
 	}
-	out := buf[:n]
+	out := msg[:n]
 	if reply.edns {
 		out = appendOPT(out, reply.do)
 	}
 	if w.Conn() != nil {
-		_, err = (&dns.Msg{Data: out}).WriteTo(w)
+		dnswire.SetLen(buf, len(out))
+		_, err = (&dns.Msg{Data: buf[:dns.MsgPrefixSize+len(out)]}).WriteTo(w)
 	} else {
 		_, err = w.Write(out)
 	}
