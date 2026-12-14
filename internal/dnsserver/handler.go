@@ -356,12 +356,36 @@ func (h *Handler) serve(w dns.ResponseWriter, r *dns.Msg, client, proto string) 
 	cookiesOn := h.Cookies.Load()
 
 	if r != nil && len(r.Data) > 0 && r.UDPSize == 0 && len(r.Pseudo) == 0 && len(r.Answer) == 0 && len(r.Ns) == 0 && len(r.Extra) == 0 {
-		_ = r.Unpack()
+		// The stream listeners parse only the question before handing over, so
+		// this is where a malformed message (two OPT records, say) shows up.
+		if err := r.Unpack(); err != nil && !r.Response {
+			m := getMsg()
+			m.ID, m.Response, m.Rcode = r.ID, true, dns.RcodeFormatError
+			_ = h.write(w, m, r, proto)
+			putMsg(m)
+			return
+		}
 	}
-	if r == nil || len(r.Question) == 0 {
+	// A response is never answered: doing so lets two servers, or a spoofer,
+	// bounce packets between each other forever.
+	if r != nil && r.Response {
+		return
+	}
+	// Only standard queries are implemented.
+	if r != nil && r.Opcode != dns.OpcodeQuery {
+		m := newReply(r)
+		m.Rcode = dns.RcodeNotImplemented
+		_ = h.write(w, m, r, proto)
+		putMsg(m)
+		return
+	}
+	if r == nil || len(r.Question) != 1 {
 		m := getMsg()
 		m.Response = true
 		m.Rcode = dns.RcodeFormatError
+		if r != nil {
+			m.ID = r.ID
+		}
 		_ = h.write(w, m, r, proto)
 		putMsg(m)
 		return
@@ -751,6 +775,17 @@ func (h *Handler) serve(w dns.ResponseWriter, r *dns.Msg, client, proto string) 
 				}
 			}
 		}
+	}
+
+	// 1.9 Special-use names are answered here and never forwarded. User
+	//     rewrites and DHCP hosts above still take precedence.
+	if specialUse(qname) {
+		m := specialUseReply(r, q, qname)
+		h.Stats.Allowed.Add(1)
+		h.record(client, qname, q, "rewrite", "special-use", "", start, m)
+		_ = h.write(w, m, r, proto)
+		putMsg(m)
+		return
 	}
 
 	// 2. Per-client policy: a client whose IP falls in a configured group

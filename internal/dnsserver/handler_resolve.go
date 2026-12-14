@@ -366,6 +366,10 @@ func (h *Handler) resolveAndCache(ctx context.Context, q dnsname.Question) error
 	if rt := routeMatch(routes, dnsname.CanonicalDomain(q.Name)); rt != nil && len(rt.Upstreams) > 0 {
 		ups = rt.Upstreams
 	}
+	// The warmer replays names from the query log; these never go upstream.
+	if specialUse(dnsname.CanonicalDomain(q.Name)) {
+		return nil
+	}
 	if len(ups) == 0 {
 		return fmt.Errorf("no upstreams configured")
 	}

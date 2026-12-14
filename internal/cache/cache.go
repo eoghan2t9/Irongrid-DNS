@@ -421,11 +421,12 @@ func keyHash(q dnsname.Question) uint64 {
 }
 
 func (c *Cache) msgKey(h uint64) string {
-	return c.prefix + "ans:" + strconv.FormatUint(h, 16)
+	// The version suffix retires entries persisted with the upstream's OPT.
+	return c.prefix + "ans2:" + strconv.FormatUint(h, 16)
 }
 
 func (c *Cache) negKey(h uint64) string {
-	return c.prefix + "neg:" + strconv.FormatUint(h, 16)
+	return c.prefix + "neg2:" + strconv.FormatUint(h, 16)
 }
 
 // ttlOffsets walks a packed DNS message and returns the byte offset (relative
@@ -497,6 +498,17 @@ func skipPackedName(msg []byte, off int) (int, bool) {
 			}
 		}
 	}
+}
+
+// storable returns a shallow copy of m, safe to pack, without the OPT record.
+// EDNS is negotiated per client and per hop, so an entry carries none: serving
+// adds one for clients that asked. A stored entry therefore never ends in an
+// additional record the next client did not expect.
+func storable(m *dns.Msg) *dns.Msg {
+	// Built field by field: dns.Msg must not be copied by value.
+	c := &dns.Msg{MsgHeader: m.MsgHeader, Question: m.Question, Answer: m.Answer, Ns: m.Ns, Extra: m.Extra}
+	c.UDPSize, c.Security, c.CompactAnswers, c.Delegation, c.Flags = 0, false, false, false, 0
+	return c
 }
 
 // ---- positive answers ----
@@ -940,8 +952,7 @@ func (c *Cache) Set(ctx context.Context, q dnsname.Question, m *dns.Msg, capTTL 
 	if ttl <= 0 {
 		return
 	}
-	mc := m.Copy()
-	mc.Data = nil
+	mc := storable(m)
 	if err := mc.Pack(); err != nil {
 		return
 	}
@@ -986,11 +997,12 @@ func (c *Cache) SetNegative(ctx context.Context, q dnsname.Question, m *dns.Msg,
 	if ttl <= 0 {
 		return
 	}
-	if err := m.Pack(); err != nil {
+	mc := storable(m)
+	if err := mc.Pack(); err != nil {
 		return
 	}
-	raw := make([]byte, len(m.Data))
-	copy(raw, m.Data)
+	raw := make([]byte, len(mc.Data))
+	copy(raw, mc.Data)
 	h := keyHash(q)
 	now := time.Now()
 	if c.l1 != nil {

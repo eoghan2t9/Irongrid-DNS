@@ -95,6 +95,7 @@ func TestEDNSPadding(t *testing.T) {
 	w := &fakeWriter{}
 	q := new(dns.Msg)
 	dnsutil.SetQuestion(q, "example.com.", dns.TypeA)
+	q.UDPSize = ednsUDPSize // padding is an EDNS option (RFC 7830)
 	h.ServeDNSFromContext(w, q, "127.0.0.1", "doh")
 	if w.msg == nil {
 		t.Fatal("no DoH response")

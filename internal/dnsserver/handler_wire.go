@@ -314,12 +314,14 @@ func padMessage(m *dns.Msg, block int) *dns.Msg {
 // answer must not be stored for every other client.
 func (h *Handler) write(w dns.ResponseWriter, m *dns.Msg, r *dns.Msg, proto string) error {
 	h.observeVPN(r, m)
+	m = fitReply(m, r)
 	// Fast path: pack the response once and hand the bytes straight to the
 	// transport. Only the rare per-client transformations below (an oversized
 	// datagram for a small-buffer client, RFC 7830 padding, RFC 7873 cookie
 	// attachment) fall back to the copy path, so the caller's message (resp
 	// about to be handed to the background cache writer) is never mutated.
-	pad := h.Padding.Load() && (proto == "dot" || proto == "doh" || proto == "doh3" || proto == "doq")
+	// Padding is an EDNS option, so only an EDNS client can be sent it.
+	pad := h.Padding.Load() && r != nil && r.UDPSize > 0 && (proto == "dot" || proto == "doh" || proto == "doh3" || proto == "doq")
 	cookie := h.Cookies.Load() && requestClientCookie(r) != ""
 	if !pad && !cookie {
 		m.Data = nil
@@ -368,33 +370,76 @@ func (h *Handler) write(w dns.ResponseWriter, m *dns.Msg, r *dns.Msg, proto stri
 
 func (h *Handler) writeRaw(w dns.ResponseWriter, res cache.LookupResult, r *dns.Msg, proto string, nowUnix int64) error {
 	raw := res.Raw
-	pad := h.Padding.Load() && (proto == "dot" || proto == "doh" || proto == "doh3" || proto == "doq")
+	edns := r.UDPSize > 0
+	pad := edns && h.Padding.Load() && (proto == "dot" || proto == "doh" || proto == "doh3" || proto == "doq")
 	cookie := h.Cookies.Load() && requestClientCookie(r) != ""
 	rebaseOK := res.Negative || len(res.TTLOffsets) > 0
-	if !rebaseOK || pad || cookie || (proto == "udp" && len(raw) > clientUDPSize(r)) {
-		m := res.Msg()
-		if m == nil {
-			return nil // corrupt entry: answer nothing rather than garbage
-		}
-		m.ID = r.ID
-		return h.write(w, m, r, proto)
+	size := len(raw)
+	if edns {
+		size += optRecordLen
 	}
-	return h.writeRawPacked(w, res, r.ID, nowUnix)
+	if rebaseOK && !pad && !cookie && (proto != "udp" || size <= clientUDPSize(r)) {
+		reply := rawReply{id: r.ID, name: r.Question[0].Header().Name, rd: r.RecursionDesired, cd: r.CheckingDisabled, edns: edns, do: r.Security}
+		if done, err := h.writeRawPacked(w, res, reply, nowUnix); done {
+			return err
+		}
+	}
+	m := res.Msg()
+	if m == nil {
+		return nil // corrupt entry: answer nothing rather than garbage
+	}
+	m.ID = r.ID
+	return h.write(w, m, r, proto)
 }
 
-// writeRawPacked patches the query ID and rebases positive-entry answer TTLs
-// in a private pooled copy of res.Raw, then writes it out and recycles the
-// buffer. Shared by writeRaw and ServeUDPRaw.
-func (h *Handler) writeRawPacked(w dns.ResponseWriter, res cache.LookupResult, id uint16, nowUnix int64) error {
+// rawReply is what a cached packed answer takes from the request it is
+// served to. The question's spelling comes either from wireName (the packed
+// name off the request datagram) or from name.
+type rawReply struct {
+	id       uint16
+	wireName []byte
+	name     string
+	rd, cd   bool
+	edns, do bool
+}
+
+// writeRawPacked fits a private pooled copy of res.Raw to one request (query
+// ID, question spelling, RD, CD, OPT) and rebases positive-entry answer TTLs,
+// then writes it out and recycles the buffer. done is false when the entry
+// cannot be patched in place, and nothing was written. Shared by writeRaw and
+// ServeUDPRaw.
+func (h *Handler) writeRawPacked(w dns.ResponseWriter, res cache.LookupResult, reply rawReply, nowUnix int64) (done bool, err error) {
 	raw := res.Raw
+	nameLen := wireNameLen(raw, 12)
+	if len(raw) < 12 || nameLen == 0 {
+		return false, nil
+	}
 	buf := getPackBuf()
-	if len(raw) > len(buf) {
-		buf = make([]byte, len(raw))
+	if len(raw)+optRecordLen > len(buf) {
+		buf = make([]byte, len(raw)+optRecordLen)
 	}
 	n := copy(buf, raw)
-	// Rebase the query ID to this request's (the stored bytes carry the
-	// original query's ID).
-	buf[0], buf[1] = byte(id>>8), byte(id)
+	question := buf[12 : 12+nameLen]
+	if reply.wireName != nil {
+		if len(reply.wireName) != nameLen {
+			putPackBuf(buf)
+			return false, nil
+		}
+		copy(question, reply.wireName)
+	} else if !nameToWireCase(question, reply.name) {
+		putPackBuf(buf)
+		return false, nil
+	}
+	// The stored bytes carry the original query's ID and flags.
+	buf[0], buf[1] = byte(reply.id>>8), byte(reply.id)
+	buf[2] &^= 0x01
+	if reply.rd {
+		buf[2] |= 0x01
+	}
+	buf[3] &^= 0x10
+	if reply.cd {
+		buf[3] |= 0x10
+	}
 	if !res.Negative {
 		// Rebase every answer TTL to its remaining lifetime, floor 1 so a
 		// client never caches a zero-TTL answer as immortal — the same
@@ -413,14 +458,17 @@ func (h *Handler) writeRawPacked(w dns.ResponseWriter, res cache.LookupResult, i
 			binary.BigEndian.PutUint32(buf[off:off+4], ttl)
 		}
 	}
-	if w.Conn() != nil {
-		_, err := (&dns.Msg{Data: buf[:n]}).WriteTo(w)
-		putPackBuf(buf)
-		return err
+	out := buf[:n]
+	if reply.edns {
+		out = appendOPT(out, reply.do)
 	}
-	_, err := w.Write(buf[:n])
+	if w.Conn() != nil {
+		_, err = (&dns.Msg{Data: out}).WriteTo(w)
+	} else {
+		_, err = w.Write(out)
+	}
 	putPackBuf(buf)
-	return err
+	return true, err
 }
 
 // parseUDPFastQuery extracts the query ID, single Question, and advertised
@@ -593,7 +641,18 @@ func (h *Handler) ServeUDPRaw(w dns.ResponseWriter, pkt []byte) bool {
 		return false
 	}
 	rebaseOK := hit.Negative || len(hit.TTLOffsets) > 0
-	if !rebaseOK || len(hit.Raw) > udpSize {
+	// parseUDPFastQuery only accepts an OPT as the single additional record,
+	// and the question name is uncompressed at offset 12.
+	if len(pkt) < 12 {
+		return false
+	}
+	edns := pkt[11] == 1
+	size := len(hit.Raw)
+	if edns {
+		size += optRecordLen
+	}
+	nameLen := wireNameLen(pkt, 12)
+	if !rebaseOK || size > udpSize || nameLen == 0 || wireNameLen(hit.Raw, 12) != nameLen {
 		return false
 	}
 
@@ -613,7 +672,8 @@ func (h *Handler) ServeUDPRaw(w dns.ResponseWriter, pkt []byte) bool {
 		}
 	}
 	h.recordRaw(client, qname, q, "cached", reason, "", start, hit.Raw)
-	_ = h.writeRawPacked(sw, hit, id, start.Unix())
+	reply := rawReply{id: id, wireName: pkt[12 : 12+nameLen], rd: pkt[2]&0x01 != 0, cd: pkt[3]&0x10 != 0, edns: edns, do: q.DO}
+	_, _ = h.writeRawPacked(sw, hit, reply, start.Unix())
 	return true
 }
 

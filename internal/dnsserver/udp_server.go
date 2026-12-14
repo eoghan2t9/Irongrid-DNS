@@ -447,6 +447,9 @@ func (s *udpServer) handle(job udpJob) {
 		if s.stats != nil {
 			s.stats.UDPInvalid.Add(1)
 		}
+		if reply := formErrReply((*job.bp)[:job.n], err); reply != nil {
+			_, _ = w.Write(reply)
+		}
 		return
 	}
 	s.handler.ServeDNS(context.Background(), w, req)
