@@ -439,7 +439,11 @@ func (u *Upstream) queryDoT(ctx context.Context, m *dns.Msg) (*dns.Msg, error) {
 	if c == nil {
 		c = newDNSClient(u.tlsConf)
 	}
-	return u.pooledExchange(ctx, m, c)
+	p, err := padded(m)
+	if err != nil {
+		return nil, err
+	}
+	return u.pooledExchange(ctx, p, c)
 }
 
 // pooledExchange runs m over client, reusing a warm connection from the
@@ -519,6 +523,9 @@ func exchangeWithConn(ctx context.Context, c *dns.Client, m *dns.Msg, conn net.C
 	wg.Wait()
 	if err != nil && ctx.Err() != nil {
 		return nil, ctx.Err()
+	}
+	if err == nil && !sameQuestion(m, r) {
+		return nil, fmt.Errorf("reply answers a different question")
 	}
 	// If the watcher tripped conn.SetDeadline(time.Now()) right as the
 	// exchange finished, clear the deadline before the caller can return conn
@@ -694,10 +701,10 @@ func (u *Upstream) Close() {
 }
 
 func (u *Upstream) queryDoH(ctx context.Context, m *dns.Msg) (*dns.Msg, error) {
-	if err := m.Pack(); err != nil {
+	packed, err := encryptedQuery(m)
+	if err != nil {
 		return nil, err
 	}
-	packed := m.Data
 	// Go's http.Transport never retries POST requests, so a query that lands
 	// on a keep-alive connection the server closed while idle dies with a
 	// transport error even though a fresh connection would answer fine (this
@@ -748,6 +755,7 @@ func (u *Upstream) queryDoH(ctx context.Context, m *dns.Msg) (*dns.Msg, error) {
 			u.markResult(err)
 			return nil, err
 		}
+		r.ID = m.ID
 		u.markResult(nil)
 		return r, nil
 	}

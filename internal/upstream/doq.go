@@ -149,10 +149,10 @@ func doQStream(ctx context.Context, conn *quic.Conn, m *dns.Msg) (*dns.Msg, erro
 		return nil, fmt.Errorf("doq set deadline: %w", err)
 	}
 
-	if err := m.Pack(); err != nil {
+	packed, err := encryptedQuery(m)
+	if err != nil {
 		return nil, err
 	}
-	packed := m.Data
 	buf := make([]byte, 2+len(packed))
 	binary.BigEndian.PutUint16(buf[:2], uint16(len(packed)))
 	copy(buf[2:], packed)
@@ -188,5 +188,6 @@ func doQStream(ctx context.Context, conn *quic.Conn, m *dns.Msg) (*dns.Msg, erro
 	if err := r.Unpack(); err != nil {
 		return nil, err
 	}
+	r.ID = m.ID
 	return r, nil
 }

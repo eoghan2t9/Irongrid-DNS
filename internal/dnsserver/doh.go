@@ -261,6 +261,7 @@ func (m *Manager) handleDoH(w http.ResponseWriter, r *http.Request, proto string
 			putPackBuf(buf)
 		}
 	default:
+		w.Header().Set("Allow", "GET, POST")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
@@ -291,6 +292,41 @@ func (m *Manager) handleDoH(w http.ResponseWriter, r *http.Request, proto string
 		}
 	}
 	m.handler.ServeDNSFromContext(httpWriter, msg, clientIP, proto)
+	// A message that gets no DNS reply (a response packet, say) must not
+	// look like a successful, empty one.
+	if !httpWriter.wrote {
+		http.Error(w, "no DNS response for this message", http.StatusBadRequest)
+	}
+}
+
+// dohCacheControl gives a reply the freshness lifetime RFC 8484 §5.1 asks
+// for: the smallest answer TTL, or the SOA minimum for a negative answer.
+// "private" because answers depend on the client's filtering policy.
+func dohCacheControl(wire []byte) string {
+	m := &dns.Msg{Data: wire}
+	if err := m.Unpack(); err != nil || (m.Rcode != dns.RcodeSuccess && m.Rcode != dns.RcodeNameError) {
+		return "no-store"
+	}
+	ttl, found := uint32(0), false
+	lower := func(v uint32) {
+		if !found || v < ttl {
+			ttl, found = v, true
+		}
+	}
+	for _, rr := range m.Answer {
+		lower(rr.Header().TTL)
+	}
+	if len(m.Answer) == 0 {
+		for _, rr := range m.Ns {
+			if soa, ok := rr.(*dns.SOA); ok {
+				lower(min(soa.Hdr.TTL, soa.Minttl))
+			}
+		}
+	}
+	if ttl == 0 {
+		return "no-store"
+	}
+	return "private, max-age=" + strconv.FormatUint(uint64(ttl), 10)
 }
 
 func clientIPFromRequest(r *http.Request, trusted []*net.IPNet, hopLimit int) string {
@@ -362,6 +398,7 @@ type dohResponseWriter struct {
 	httpW    http.ResponseWriter
 	clientIP string
 	asn      uint32
+	wrote    bool
 }
 
 const asnResponseHeader = "X-Irongrid-Client-ASN"
@@ -369,7 +406,6 @@ const asnResponseHeader = "X-Irongrid-Client-ASN"
 func (w *dohResponseWriter) writeHeaders() {
 	h := w.httpW.Header()
 	h.Set("Content-Type", dnsMessageContentType)
-	h.Set("Cache-Control", "no-store")
 	if w.asn != 0 {
 		h.Set(asnResponseHeader, strconv.FormatUint(uint64(w.asn), 10))
 	}
@@ -377,6 +413,8 @@ func (w *dohResponseWriter) writeHeaders() {
 
 func (w *dohResponseWriter) Write(b []byte) (int, error) {
 	w.writeHeaders()
+	w.httpW.Header().Set("Cache-Control", dohCacheControl(b))
+	w.wrote = true
 	return w.httpW.Write(b)
 }
 

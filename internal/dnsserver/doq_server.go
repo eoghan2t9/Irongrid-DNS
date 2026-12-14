@@ -29,6 +29,9 @@ func (m *Manager) startDoQ(addr string) error {
 		// API, replaying a 0-RTT query at most causes it to be answered
 		// twice, which is already possible over plain UDP.
 		Allow0RTT: true,
+		// DoQ uses only client-initiated bidirectional streams (RFC 9250
+		// §4.2).
+		MaxIncomingUniStreams: -1,
 	}
 	// Listen on our own UDP sockets so the kernel receive/send buffers are
 	// raised (quic.ListenAddr dials its own socket with the OS defaults).
@@ -107,7 +110,7 @@ func (m *Manager) handleDoQConn(conn *quic.Conn) {
 		if err != nil {
 			return
 		}
-		go m.handleDoQStream(stream, conn.RemoteAddr())
+		go m.handleDoQStream(conn, stream)
 	}
 }
 
@@ -116,7 +119,16 @@ func (m *Manager) handleDoQConn(conn *quic.Conn) {
 // connection's 60s MaxIdleTimeout expires.
 const doqServerStreamTimeout = 10 * time.Second
 
-func (m *Manager) handleDoQStream(stream *quic.Stream, remote net.Addr) {
+// DoQ error codes (RFC 9250 §4.3).
+const (
+	doqInternalError = 0x1
+	doqProtocolError = 0x2
+)
+
+func (m *Manager) handleDoQStream(conn *quic.Conn, stream *quic.Stream) {
+	remote := conn.RemoteAddr()
+	// A protocol error is fatal to the whole connection.
+	abort := func(reason string) { _ = conn.CloseWithError(doqProtocolError, reason) }
 	defer stream.Close()
 	// Handler.serve recovers panics from the handler call below, but
 	// req.Unpack runs before that — this covers the gap the same way the
@@ -132,6 +144,7 @@ func (m *Manager) handleDoQStream(stream *quic.Stream, remote net.Addr) {
 	// msgLen is already uint16, so it can't exceed 65535 — only the zero
 	// (empty message) case is worth rejecting (staticcheck SA4003).
 	if msgLen == 0 {
+		abort("empty message")
 		return
 	}
 	msgBuf := make([]byte, msgLen)
@@ -140,7 +153,18 @@ func (m *Manager) handleDoQStream(stream *quic.Stream, remote net.Addr) {
 	}
 	req := &dns.Msg{Data: msgBuf}
 	if err := req.Unpack(); err != nil {
+		abort("malformed message")
 		return
+	}
+	if req.ID != 0 {
+		abort("message ID must be 0")
+		return
+	}
+	for _, rr := range req.Pseudo {
+		if _, ok := rr.(*dns.TCPKEEPALIVE); ok {
+			abort("edns-tcp-keepalive is not allowed")
+			return
+		}
 	}
 
 	clientIP := ""
@@ -151,15 +175,21 @@ func (m *Manager) handleDoQStream(stream *quic.Stream, remote net.Addr) {
 	}
 	w := &doqResponseWriter{stream: stream, clientIP: clientIP}
 	m.handler.ServeDNSFromContext(w, req, clientIP, "doq")
+	if !w.wrote {
+		// Abandon the transaction rather than closing with an empty reply.
+		stream.CancelWrite(doqInternalError)
+	}
 }
 
 // doqResponseWriter adapts dns.ResponseWriter to a QUIC stream.
 type doqResponseWriter struct {
 	stream   *quic.Stream
 	clientIP string
+	wrote    bool
 }
 
 func (w *doqResponseWriter) Write(b []byte) (int, error) {
+	w.wrote = true
 	// RFC 9250: each message is prefixed with its 2-byte length. Write is
 	// the raw-byte path the handler's pack-once write uses, so the framing
 	// lives here; send length + payload in a single stream.Write.

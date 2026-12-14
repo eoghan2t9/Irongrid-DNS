@@ -922,17 +922,15 @@ func TestHandlerTruncatesOversizedUDPResponse(t *testing.T) {
 	h.ServeDNS(context.Background(), fwHit, legacy)
 	assertTruncated(fwHit, "legacy client (cache-hit path)")
 
-	// A client advertising a 4096-byte EDNS buffer keeps the full answer.
+	// A client advertising a 4096-byte EDNS buffer is still capped at
+	// ednsUDPSize, so a 3.4 KB answer is truncated rather than fragmented.
 	big := new(dns.Msg)
 	dnsutil.SetQuestion(big, "example.com.", dns.TypeTXT)
 	big.UDPSize = 4096
 	fw2 := &fakeWriter{}
 	h.ServeDNS(context.Background(), fw2, big)
-	if fw2.msg == nil || len(fw2.msg.Answer) != 8 {
-		t.Fatalf("4096-buffer client got %d answers, want all 8 (msg=%v)", len(fw2.msg.Answer), fw2.msg)
-	}
-	if fw2.msg.Truncated {
-		t.Fatal("4096-buffer client: TC set unexpectedly")
+	if fw2.msg == nil || !fw2.msg.Truncated || fw2.msg.Len() > ednsUDPSize {
+		t.Fatalf("4096-buffer client: want a truncated reply within %d bytes, got %v", ednsUDPSize, fw2.msg)
 	}
 
 	// Stream transports have no datagram limit: the TCP path delivers the

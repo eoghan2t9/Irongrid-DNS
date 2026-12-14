@@ -161,7 +161,9 @@ func (h *Handler) recordEntry(client, qname string, q dnsname.Question, action, 
 // path, where the query was unparseable) is treated as a legacy client.
 func clientUDPSize(r *dns.Msg) int {
 	if r != nil && int(r.UDPSize) >= dns.MinMsgSize {
-		return int(r.UDPSize)
+		// Never send a datagram big enough to fragment (RFC 9715),
+		// whatever the client offers; it retries over TCP instead.
+		return min(int(r.UDPSize), ednsUDPSize)
 	}
 	return dns.MinMsgSize
 }
@@ -320,8 +322,7 @@ func (h *Handler) write(w dns.ResponseWriter, m *dns.Msg, r *dns.Msg, proto stri
 	// datagram for a small-buffer client, RFC 7830 padding, RFC 7873 cookie
 	// attachment) fall back to the copy path, so the caller's message (resp
 	// about to be handed to the background cache writer) is never mutated.
-	// Padding is an EDNS option, so only an EDNS client can be sent it.
-	pad := h.Padding.Load() && r != nil && r.UDPSize > 0 && (proto == "dot" || proto == "doh" || proto == "doh3" || proto == "doq")
+	pad := h.shouldPad(r, proto)
 	cookie := h.Cookies.Load() && requestClientCookie(r) != ""
 	if !pad && !cookie {
 		m.Data = nil
@@ -349,12 +350,13 @@ func (h *Handler) write(w dns.ResponseWriter, m *dns.Msg, r *dns.Msg, proto stri
 			out = c
 		}
 	}
-	if pad {
-		out = padMessage(out, 128)
-	}
 	if cookie {
 		cc := requestClientCookie(r)
 		out = attachCookie(out, cc+h.serverCookie(clientIPOf(w.RemoteAddr()), cc))
+	}
+	// Padding goes last so the size on the wire lands on the block.
+	if pad {
+		out = padMessage(out, responsePadBlock)
 	}
 	out.Data = nil
 	if w.Conn() != nil {
@@ -371,7 +373,7 @@ func (h *Handler) write(w dns.ResponseWriter, m *dns.Msg, r *dns.Msg, proto stri
 func (h *Handler) writeRaw(w dns.ResponseWriter, res cache.LookupResult, r *dns.Msg, proto string, nowUnix int64) error {
 	raw := res.Raw
 	edns := r.UDPSize > 0
-	pad := edns && h.Padding.Load() && (proto == "dot" || proto == "doh" || proto == "doh3" || proto == "doq")
+	pad := h.shouldPad(r, proto)
 	cookie := h.Cookies.Load() && requestClientCookie(r) != ""
 	rebaseOK := res.Negative || len(res.TTLOffsets) > 0
 	size := len(raw)
@@ -652,7 +654,7 @@ func (h *Handler) ServeUDPRaw(w dns.ResponseWriter, pkt []byte) bool {
 		size += optRecordLen
 	}
 	nameLen := wireNameLen(pkt, 12)
-	if !rebaseOK || size > udpSize || nameLen == 0 || wireNameLen(hit.Raw, 12) != nameLen {
+	if !rebaseOK || size > udpSize || nameLen == 0 || 12+nameLen > len(pkt) || wireNameLen(hit.Raw, 12) != nameLen {
 		return false
 	}
 
@@ -672,7 +674,7 @@ func (h *Handler) ServeUDPRaw(w dns.ResponseWriter, pkt []byte) bool {
 		}
 	}
 	h.recordRaw(client, qname, q, "cached", reason, "", start, hit.Raw)
-	reply := rawReply{id: id, wireName: pkt[12 : 12+nameLen], rd: pkt[2]&0x01 != 0, cd: pkt[3]&0x10 != 0, edns: edns, do: q.DO}
+	reply := rawReply{id: id, wireName: pkt[12:][:nameLen], rd: pkt[2]&0x01 != 0, cd: pkt[3]&0x10 != 0, edns: edns, do: q.DO} //nolint:gosec // G602: 12+nameLen <= len(pkt) is checked above
 	_, _ = h.writeRawPacked(sw, hit, reply, start.Unix())
 	return true
 }

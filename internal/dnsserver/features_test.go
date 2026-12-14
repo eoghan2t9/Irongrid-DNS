@@ -107,8 +107,8 @@ func TestEDNSPadding(t *testing.T) {
 	if err := w.msg.Pack(); err != nil {
 		t.Fatalf("pack padded response: %v", err)
 	}
-	if len(w.msg.Data)%128 != 0 {
-		t.Fatalf("padded response length %d is not a multiple of 128", len(w.msg.Data))
+	if n := len(w.msg.Data); n%responsePadBlock != 0 {
+		t.Fatalf("padded length %d, want a multiple of %d", n, responsePadBlock)
 	}
 
 	// Plain UDP → no padding option.

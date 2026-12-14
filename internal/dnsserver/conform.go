@@ -40,6 +40,31 @@ func fitReply(m, r *dns.Msg) *dns.Msg {
 	return c
 }
 
+// responsePadBlock is the block size RFC 8467 §4.1 recommends for replies.
+const responsePadBlock = 468
+
+// shouldPad reports whether the reply to r is padded. Only EDNS clients on
+// encrypted transports can be (RFC 7830). It is mandatory when the query was
+// padded, and on DoQ (RFC 9250 §5.4); otherwise the setting decides.
+func (h *Handler) shouldPad(r *dns.Msg, proto string) bool {
+	if r == nil || r.UDPSize == 0 {
+		return false
+	}
+	switch proto {
+	case "doq":
+		return true
+	case "dot", "doh", "doh3":
+	default:
+		return false
+	}
+	for _, rr := range r.Pseudo {
+		if _, ok := rr.(*dns.PADDING); ok {
+			return true
+		}
+	}
+	return h.Padding.Load()
+}
+
 // optRecordLen is the size of an OPT record with no options.
 const optRecordLen = 11
 
@@ -101,7 +126,8 @@ func nameToWireCase(wire []byte, name string) bool {
 // is a name this resolver must answer itself and never forward: localhost
 // and .invalid (RFC 6761 §6.3, §6.4) and .onion (RFC 7686 §2).
 func specialUse(qname string) bool {
-	return isUnder(qname, "localhost") || isUnder(qname, "onion") || isUnder(qname, "invalid")
+	return isUnder(qname, "localhost") || isUnder(qname, "onion") || isUnder(qname, "invalid") ||
+		isUnder(qname, "resolver.arpa")
 }
 
 // acceptAll lets every parsed message reach the handler on TCP and DoT, which
@@ -119,7 +145,9 @@ func specialUseReply(r *dns.Msg, q dnsname.Question, qname string) *dns.Msg {
 	m := newReply(r)
 	m.Authoritative = true
 	zone := "onion."
-	if isUnder(qname, "localhost") {
+	if isUnder(qname, "resolver.arpa") {
+		zone = "resolver.arpa." // NODATA (RFC 9462 §6.4)
+	} else if isUnder(qname, "localhost") {
 		zone = "localhost."
 		hdr := dns.Header{Name: q.Name, Class: dns.ClassINET, TTL: specialUseTTL}
 		switch q.Qtype {
