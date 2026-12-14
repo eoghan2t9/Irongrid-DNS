@@ -15,10 +15,10 @@ import (
 // dashboard's Performance card gets p50/p95/p99 without scanning the query
 // log or holding locks on the hot path — recording a query is one atomic add.
 type latencyHist struct {
-	// bucket i (i>=1) covers (2^(i-1), 2^i] ms; bucket 0 covers exactly 0ms
-	// (a sub-millisecond response); the last bucket absorbs everything above
-	// it.
-	buckets [12]atomic.Int64
+	// bucket i (i>=1) covers [2^(i-1), 2^i) whole ms; bucket 0 covers exactly
+	// 0ms (a sub-millisecond response); the last bucket absorbs everything
+	// from 16s up, well past the upstream timeout.
+	buckets [16]atomic.Int64
 	total   atomic.Int64
 }
 
@@ -52,10 +52,7 @@ func (h *latencyHist) pct(p float64) float64 {
 			if i == 0 {
 				return 1
 			}
-			if i == len(h.buckets)-1 {
-				return float64(int(1) << (i + 1)) // overflow: at least 2^(i+1) ms
-			}
-			return float64(int(1) << i)
+			return h.bound(i)
 		}
 	}
 	// Nothing crossed the target: either p == 100 (target == total, so the
@@ -67,10 +64,13 @@ func (h *latencyHist) pct(p float64) float64 {
 	if last <= 0 {
 		return 1
 	}
-	if last == len(h.buckets)-1 {
-		return float64(int(1) << (last + 1))
-	}
-	return float64(int(1) << last)
+	return h.bound(last)
+}
+
+// bound is the figure reported for bucket i: its upper bound, or for the
+// open-ended last bucket its lower bound, the most that is known.
+func (h *latencyHist) bound(i int) float64 {
+	return float64(int(1) << min(i, len(h.buckets)-2))
 }
 
 // LatencySummary is the dashboard Performance card's data: response-time
