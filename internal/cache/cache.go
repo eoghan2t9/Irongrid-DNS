@@ -412,6 +412,11 @@ func keyHash(q dnsname.Question) uint64 {
 	}
 	h = (h ^ uint64(q.Qtype)) * prime64
 	h = (h ^ uint64(q.Qclass)) * prime64
+	// Mixed in only when set, so unsigned entries keep the key they were
+	// persisted under.
+	if q.DO {
+		h = (h ^ 1) * prime64
+	}
 	return h
 }
 

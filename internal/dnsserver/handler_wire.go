@@ -522,6 +522,7 @@ func parseUDPFastQuery(pkt []byte, checkCookie bool) (id uint16, q dnsname.Quest
 			p += 4 + olen
 		}
 	}
+	q.DO = pkt[off+7]&0x80 != 0 // high bit of the OPT flags (RFC 3225)
 	if sz := int(binary.BigEndian.Uint16(pkt[off+3 : off+5])); sz >= dns.MinMsgSize {
 		udpSize = sz
 	}

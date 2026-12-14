@@ -482,6 +482,7 @@ func (h *Handler) serve(w dns.ResponseWriter, r *dns.Msg, client, proto string) 
 	}
 
 	q := questionOf(r.Question[0])
+	q.DO = r.Security
 	qname := dnsname.CanonicalDomain(q.Name)
 
 	// 0.52 Repeat-query flood detection: a client resolving the *same*
@@ -845,8 +846,8 @@ func (h *Handler) serve(w dns.ResponseWriter, r *dns.Msg, client, proto string) 
 	// fastest healthy answer; sequential tries them in list order and fails
 	// over. A single upstream is queried directly to avoid goroutine
 	// overhead. The outgoing query always advertises EDNS0 with the DNS
-	// Flag Day 2020 recommended 1232-byte UDP payload (the DO bit only when
-	// DNSSEC is enabled): without EDNS the upstream caps its UDP answer at
+	// Flag Day 2020 recommended 1232-byte UDP payload (the DO bit when
+	// the client set it or DNSSEC is enabled): without EDNS the upstream caps its UDP answer at
 	// 512 bytes, and a larger buffer risks IP fragmentation (which many
 	// paths drop silently) — 1232 fits every common path MTU while keeping
 	// large records on the TCP fallback. The query is copied so the
@@ -858,7 +859,7 @@ func (h *Handler) serve(w dns.ResponseWriter, r *dns.Msg, client, proto string) 
 	upstreamQuery := r.Copy()
 	upstreamQuery.Pseudo = nil
 	upstreamQuery.UDPSize = ednsUDPSize
-	upstreamQuery.Security = dnssecEnabled
+	upstreamQuery.Security = dnssecEnabled || r.Security
 	upstreamQuery.Data = nil
 	upstreamQuery.ID = dns.ID()
 

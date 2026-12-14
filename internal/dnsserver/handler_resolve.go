@@ -134,6 +134,9 @@ func flightKey(q dnsname.Question) string {
 	b.WriteString(strconv.Itoa(int(q.Qtype)))
 	b.WriteByte('|')
 	b.WriteString(strconv.Itoa(int(q.Qclass)))
+	if q.DO {
+		b.WriteString("|do")
+	}
 	return b.String()
 }
 
@@ -372,6 +375,10 @@ func (h *Handler) resolveAndCache(ctx context.Context, q dnsname.Question) error
 	m := new(dns.Msg)
 	dnsutil.SetQuestion(m, q.Name, q.Qtype)
 	m.RecursionDesired = true
+	// Match the live query path, or a refreshed entry would lose the
+	// signatures its clients asked for.
+	m.UDPSize = ednsUDPSize
+	m.Security = q.DO || s.DNSSECEnabled
 	// The same strategy the query path uses (race by default) applies to
 	// prefetch and warmer resolutions, so a sequential-mode deployment
 	// always talks to the primary first, never fanning out. These also run

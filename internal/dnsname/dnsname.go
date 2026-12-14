@@ -10,6 +10,10 @@ type Question struct {
 	Name   string
 	Qtype  uint16
 	Qclass uint16
+	// DO records that the client asked for DNSSEC records (RFC 3225). The
+	// signed and unsigned answers to one question differ, so it is part of
+	// the question's identity for caching and request coalescing.
+	DO bool
 }
 
 // CanonicalDomain trims whitespace, lowercases, and strips the trailing
